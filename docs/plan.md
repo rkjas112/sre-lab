@@ -12,6 +12,18 @@ Block F  Architect rounds     D1–D7 design, scale, DR, multi-account
 Block G  Observability        what to watch, navigate, alert, design it centrally
 ```
 
+## Interview sprint (interview may be Wed 2026-11-25; HR confirms Mon night)
+
+Rohit is comfortable with incident management and behavioural questions. The focus is **Linux, networking, databases**. Hands-on only where a story is missing; everything else as verbal rapid-fire (Claude asks, Rohit answers out loud, Claude corrects). Questions written by Claude are labelled as Claude's.
+
+| Day | Focus | Hands-on in the lab | Verbal |
+|---|---|---|---|
+| Sun 11-22 | **Linux** | `make up` first. Drill 03 solo (30 min). Real nodes via `kubectl debug node` / SSM: high CPU, memory pressure, disk full vs inodes full, deleted-but-open files, `journalctl`/`systemctl`, `ss`/`lsof` | E3, E4; K8s rapid-fire B1–B8 |
+| Mon 11-23 | **Networking** | DNS: CoreDNS down (B6), `dig`/`nslookup` from a pod; connectivity ladder `ping → nc → curl -v`; 502 vs 504 at ALB (N1); security group break (N2); NAT blackhole (D-4) | E5; TCP handshake, TLS, L4/L7, `tcpdump` reading |
+| Tue 11-24 | **Databases** (lab Postgres) | Connections exhausted; slow query → `EXPLAIN ANALYZE` → index; lock/blocking session; disk full | Replication + failover, backup/restore (`pg_dump` vs PITR), RDS Multi-AZ vs read replica, Aurora, connection pooling (PgBouncer); then a full mock |
+
+If the interview moves to Fri, Blocks C, G and F come back as hands-on.
+
 ## Block A: detection (why didn't anything warn us?)
 
 Finding on 2026-11-21 (see story 14): during drills 01 and 02 **no alert reached anyone**.
