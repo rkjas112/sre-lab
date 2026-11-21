@@ -12,12 +12,15 @@ Build a production-style microservices platform on AWS, then break it in realist
 - Tag every AWS resource: `project=sre-lab`, `owner=rohit`.
 - Keep each phase's commands and checks in `docs/runbook.md`, in plain steps.
 
-## Cost guardrails (budget: about $300 in credits)
+## Cost guardrails (budget: $199.92 in credits)
+- The account is on the AWS free plan: credits are a hard cap and nothing is billed to a card, but near $0 AWS blocks creating EC2, EKS, ALB and NAT, and at $0 it closes the account. Keep a buffer; treat about $150 as the real budget. Never enable AWS Organizations or Control Tower: that moves the account to the paid plan. AWS FIS is blocked on this plan.
 - Phase 0 creates AWS Budgets alerts at $50 and $100.
 - Spot capacity for Karpenter's worker nodes, with a NodePool CPU limit capping the total; a single NAT gateway; no multi-region.
-- `make down` destroys everything except the Terraform state bucket and ECR repositories; run it at the end of every day. `make up` brings it all back. Karpenter's nodes are not in Terraform state, so `make down` first deletes the Karpenter NodePools, waits until their EC2 instances are gone, and only then runs `terraform destroy`.
+- `make down` destroys everything except the Terraform state bucket and ECR repositories; run it at the end of every day. `make up` brings it all back. Karpenter's nodes, the Load Balancer Controller's ALBs and PVC-backed EBS volumes are not in Terraform state, so `make down` first deletes the Ingresses, the PVCs and the Karpenter NodePools, waits until the ALBs, volumes and EC2 instances are gone, and only then runs `terraform destroy`. Otherwise they keep billing and block the VPC destroy.
+- A free S3 gateway endpoint keeps S3 traffic (Loki, Tempo, Mimir, ECR image layers) off the NAT gateway.
+- Pick an EKS version in standard support; extended support costs 6x.
 - Grafana and Argo CD are reached with `kubectl port-forward`, never exposed publicly. Only the shop frontend gets a public ALB.
-- Estimate: roughly $0.45-0.60 per hour while running. Report actual spend from Cost Explorer each morning.
+- Estimate: roughly $0.50-0.65 per hour while running (about $5-7 a day at 10 hours a day). Report actual spend from Cost Explorer each morning.
 
 ## Settings to confirm with Rohit before Phase 1
 - AWS region: ap-southeast-2 (Sydney). The lab profile's AWS project is region-locked: projects only run in us-east-2, eu-north-1 and ap-southeast-2.
@@ -25,15 +28,15 @@ Build a production-style microservices platform on AWS, then break it in realist
 - Interview date: Fri 2026-11-27 requested (Wed 2026-11-25 first offered); not confirmed yet
 
 ## Architecture
-- **Terraform** (`infra/`): S3 remote state with native locking (`use_lockfile`); VPC across 3 AZs, public and private subnets, one NAT gateway; EKS with a small on-demand managed node group (2 nodes) that runs the system pods and the Karpenter controller (Karpenter must never run on nodes it manages); Karpenter, with IAM through Pod Identity, an SQS interruption queue fed by EventBridge rules, and discovery tags on the subnets and security groups, launches every other node as Spot from many instance types; its EC2NodeClass carries the project and owner tags, because Terraform's default tags don't reach Karpenter's instances; add-ons VPC CNI, CoreDNS, kube-proxy, EBS CSI driver, Pod Identity agent, metrics-server; AWS Load Balancer Controller; ECR repositories; S3 buckets for Loki, Tempo and Mimir with Pod Identity access; an IAM role GitHub Actions assumes through OIDC, trusted only from the lab repo's main branch; Argo CD installed once with `helm_release`, pointing at a root app-of-apps.
+- **Terraform** (`infra/`): S3 remote state with native locking (`use_lockfile`); VPC across 3 AZs, public and private subnets, one NAT gateway, an S3 gateway endpoint; EKS with a small on-demand managed node group (2 nodes) that runs the system pods and the Karpenter controller (Karpenter must never run on nodes it manages); Karpenter, with IAM through Pod Identity, an SQS interruption queue fed by EventBridge rules, and discovery tags on the subnets and security groups, launches every other node as Spot from many instance types; its EC2NodeClass carries the project and owner tags, because Terraform's default tags don't reach Karpenter's instances; add-ons VPC CNI, CoreDNS, kube-proxy, EBS CSI driver, Pod Identity agent, metrics-server; AWS Load Balancer Controller; ECR repositories; S3 buckets for Loki, Tempo and Mimir with Pod Identity access; an IAM role GitHub Actions assumes through OIDC, trusted only from the lab repo's main branch; Argo CD installed once with `helm_release`, pointing at a root app-of-apps.
 - **GitOps** (`gitops/`): Argo CD app-of-apps, one Application per component, auto-sync with self-heal. Folders: `platform/` (including Karpenter's NodePool and EC2NodeClass), `observability/`, `shop/`.
 - **App**: the OpenTelemetry Demo (Astronomy Shop) Helm chart, about 15-20 services plus Kafka, a Redis-compatible cache, PostgreSQL and the load generator. Disable the chart's own Grafana, Prometheus, Jaeger and OpenSearch, and point its OpenTelemetry Collector at our LGTM stack. Run PostgreSQL as a StatefulSet on gp3 EBS so storage failures are real.
-- **CI/CD** (`.github/workflows/`): for 2-3 services built from source (for example frontend, checkout, cart), build with Docker buildx, scan with Trivy, push to ECR by digest, then commit the new image tag to `gitops/` so Argo CD deploys it. The other services use upstream images.
+- **CI/CD** (`.github/workflows/`): for 2-3 services built from source (for example frontend, checkout, cart), build with Docker buildx, scan with Trivy, push to ECR by digest, then commit the new image tag to `gitops/` so Argo CD deploys it. The other services use upstream images. Builds run only in GitHub Actions; no local Docker is needed. A second workflow scans `infra/` with `trivy config` (tfsec now lives inside Trivy) or Checkov on every pull request.
 - **Observability (LGTM)**: Grafana Alloy as the collector; Loki, Tempo and Mimir with S3 storage, in small single-binary or monolithic modes; Grafana with all three data sources and trace-to-logs and trace-to-metrics links; dashboards for golden signals per service, Kubernetes nodes and pods; a few SLO-style alert rules.
 - **Exposure**: the frontend through an ALB Ingress (IP target mode).
 
 ## Phases
-0. Prerequisites: check tools (terraform, aws, kubectl, helm, argocd, gh, docker), `aws sts get-caller-identity` with the `lab` profile, the budget alerts, and the state bucket.
+0. Prerequisites: check tools (terraform, aws, kubectl, helm, argocd, gh), `aws sts get-caller-identity` with the `lab` profile, the free-plan credits and EC2 vCPU quotas, the budget alerts, and the state bucket.
 1. Network and EKS with Terraform. Check: the system nodes are Ready, in different AZs.
 2. Cluster add-ons, Karpenter, Load Balancer Controller, ECR, S3 buckets, IAM. Check: a test Ingress gets an ALB; scaling a test deployment up adds a Karpenter Spot node, and scaling it down removes it.
 3. Argo CD and the app-of-apps. Check: Argo CD shows every app Synced and Healthy.
@@ -61,7 +64,7 @@ Inject the failure without telling Rohit the cause. Give only the symptom a user
 14. Kafka consumer lag via the demo's feature flag (74)
 15. A cost spike, found in Cost Explorer (99)
 16. Pods stuck Pending while Karpenter adds no node: NodePool CPU limit reached, or a missing discovery tag (doc # TBD)
-17. A Spot interruption on a Karpenter node, injected with AWS FIS (doc # TBD)
+17. A Spot interruption on a Karpenter node, injected by sending a synthetic EC2 Spot Interruption Warning event to Karpenter's SQS queue, because FIS is blocked on the free plan (doc # TBD)
 18. Karpenter consolidation evicting a pod that should have stayed: PodDisruptionBudget, do-not-disrupt annotation (doc # TBD)
 
 ## Parked (raise later)

@@ -1,0 +1,30 @@
+# Terraform: keep .terraform.lock.hcl committed
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+*.tfplan
+tfplan
+
+# Kubernetes
+kubeconfig
+*.kubeconfig
+
+# Secrets and keys
+.env
+.env.*
+*.pem
+*.key
+*credentials*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
