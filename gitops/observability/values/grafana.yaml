@@ -52,3 +52,70 @@ dashboards:
     k8s-namespaces:  { gnetId: 15758, revision: 46, datasource: Mimir }
     k8s-nodes:       { gnetId: 15759, revision: 40, datasource: Mimir }
     k8s-pods:        { gnetId: 15760, revision: 41, datasource: Mimir }
+
+# SLO-style alerts, provisioned from Git. Metrics come from Tempo's span-metrics generator and kube-state-metrics.
+alerting:
+  rules.yaml:
+    apiVersion: 1
+    groups:
+      - orgId: 1
+        name: shop-slo
+        folder: SLO
+        interval: 1m
+        rules:
+          - uid: shop-error-ratio
+            title: Shop error ratio above 5%
+            condition: C
+            for: 5m
+            labels: { severity: page }
+            annotations:
+              summary: "{{ $labels.service }} error ratio is {{ $values.B.Value | printf \"%.1f\" }}%"
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    100 * sum by (service) (rate(traces_spanmetrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[5m]))
+                    / sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER"}[5m]))
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [5] } }] }
+          - uid: checkout-latency-p95
+            title: Checkout p95 latency above 1s
+            condition: C
+            for: 5m
+            labels: { severity: ticket }
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service="checkout", span_kind="SPAN_KIND_SERVER"}[5m])))
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [1] } }] }
+          - uid: pod-restarts
+            title: Container restarting repeatedly
+            condition: C
+            for: 0s
+            labels: { severity: ticket }
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 900, to: 0 }
+                model:
+                  expr: sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[10m]))
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [3] } }] }

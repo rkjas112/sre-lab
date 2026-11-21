@@ -48,3 +48,42 @@ aws budgets describe-budget --region us-east-1 --account-id <account-id> --budge
 ```
 
 Creates `sre-lab-tfstate-<account-id>` in ap-southeast-2: versioned, SSE-S3 encrypted, all public access blocked, HTTPS-only bucket policy, old versions expire after 30 days, tagged. Rerunning it is safe. Terraform locks state with `use_lockfile = true` (S3 native locking), so there is no DynamoDB table. `make down` never deletes this bucket.
+
+## Everyday
+
+```bash
+make up      # init + plan + apply + kubeconfig; Argo CD then syncs everything in gitops/ (~25-30 min)
+make down    # removes controller-made resources first, then terraform destroy (keeps state bucket + infra/base)
+```
+
+Persistent layer (ECR, GitHub OIDC role, Secrets Manager), applied once:
+
+```bash
+make base-init base-plan base-apply
+```
+
+## Phase 1: network and EKS
+`make init plan apply kubeconfig`
+Check: `kubectl get nodes -L topology.kubernetes.io/zone,node.kubernetes.io/instance-type` shows 2 Ready c7i-flex.large nodes in different AZs.
+
+## Phase 2: add-ons, Karpenter, Load Balancer Controller, edge, DNS
+Same `make plan apply`. Checks:
+- `kubectl -n kube-system get deploy karpenter aws-load-balancer-controller` are Available.
+- Scale a test deployment and watch `kubectl get nodeclaims` add an m7i/c7i-flex node, then remove it after scaling down.
+- `terraform -chdir=infra output cloudfront_url` answers; `curl http://<alb-dns>` returns 403 (only CloudFront gets through).
+
+## Phase 3: Argo CD
+`kubectl -n argocd port-forward svc/argocd-server 8080:80`, then open http://localhost:8080.
+Password: `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d`
+Check: every Application is Synced and Healthy.
+
+## Phase 4: LGTM
+`kubectl -n observability port-forward svc/grafana 3000:80`, user `admin`, password:
+`kubectl -n observability get secret grafana -o jsonpath='{.data.admin-password}' | base64 -d`
+Check: Explore shows logs (Loki), traces (Tempo) and metrics (Mimir); the SLO folder has 3 alert rules.
+
+## Phase 5: Astronomy Shop
+Open the CloudFront URL. Checks: browse and check out an order; the trace appears in Tempo; `/feature` returns 403 (WAF).
+
+## Phase 6: CI/CD
+Change code under `src/checkout/` and push to main. GitHub Actions builds, scans with Trivy, pushes to ECR by digest and commits the digest to `gitops/shop/values.yaml`; Argo CD rolls it out. No kubectl.
