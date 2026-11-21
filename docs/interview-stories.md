@@ -36,3 +36,40 @@ the fix, and the takeaway. Practise each as a 2-minute STAR answer after the set
 - **Found by:** running `helm template` locally before Argo CD ever synced it.
 - **Fix:** replaced the null with an explicit `profiles: { exporters: [debug] }`.
 - **Takeaway:** render and diff Helm output in CI before GitOps applies it, and be careful with automated YAML edits.
+
+## 7. A node group stuck in CREATING blocked every apply
+- **What happened:** the failed t3.medium node group (story 3) stayed in CREATING, so Terraform could neither update nor replace it.
+- **Fix:** `aws eks delete-nodegroup` works even while it's CREATING. After it was gone, a fresh apply created the c7i-flex group.
+- **Takeaway:** know how to get out of a stuck managed resource without hand-editing Terraform state.
+
+## 8. Karpenter's IAM policy was too big, and Helm then timed out
+- **What happened:** `helm_release.karpenter` timed out. The real error was earlier: `LimitExceeded`, because the controller policy is ~7 KB and a managed policy is capped at 6,144 characters. Without IAM, the controller pods couldn't become ready.
+- **Fix:** `enable_inline_policy = true` (inline role policies allow 10,240). The release then hit "cannot re-use a name", because the failed release already existed in the cluster, so I ran `terraform import helm_release.karpenter kube-system/karpenter` and applied cleanly.
+- **Takeaway:** a Helm timeout is usually a symptom; look at why the pods aren't ready. After a partial failure, bring the real object into state instead of deleting it.
+
+## 9. Karpenter logs AccessDenied on the Pricing API
+- **What happened:** `pricing:GetProducts` is denied by the free plan's SCP.
+- **Decision:** harmless. Karpenter falls back to its built-in static prices, which only affects choosing between instance types.
+- **Takeaway:** not every error in a log needs fixing; check the impact before acting.
+
+## 10. The OTel collector rejected exporters I had "removed"
+- **What happened:** the collector DaemonSet crashed with `otlp_grpc/jaeger: requires a non-empty "endpoint"`, and every app's telemetry was refused at port 4317.
+- **Root cause:** setting the chart's default exporters to `null` in a subchart's values doesn't delete them; it leaves empty blocks, which fail validation.
+- **Fix:** gave them inert placeholder endpoints and left them out of all pipelines (an exporter not in a pipeline never starts). Verified with `helm template` on the agent's ConfigMap, not only the relay's.
+- **Takeaway:** Helm's null-deletion is unreliable across subcharts; check the rendered config, and look at which component (agent vs gateway) actually runs.
+
+## 11. Mimir couldn't start: permission denied on its activity file
+- **What happened:** `failed to create activity file: open ./metrics-activity.log: permission denied`. Mimir runs as a non-root user, and its working directory isn't writable.
+- **Fix:** `-activity-tracker.filepath=/data/metrics-activity.log` (the PVC).
+- **Second problem:** the fixed spec didn't roll out. A StatefulSet won't replace a pod that is crashlooping on the old revision, so the pod had to be deleted by hand.
+- **Takeaway:** running as non-root means every path a process writes must be a volume. A StatefulSet rollout can wedge on a broken pod.
+
+## 12. Grafana's Helm chart broke on an alert annotation
+- **What happened:** the Grafana app failed to render: `error calling tpl: cannot parse template`. The chart runs alert rules through Helm's `tpl`, and `{{ $labels.service }}` is Grafana's template syntax, not Helm's.
+- **Fix:** plain text in the summary (escaping with `{{ "{{" }}` also works).
+- **Takeaway:** two template engines on one string; know which one evaluates first.
+
+## 13. The collector DaemonSet couldn't fit on a full node
+- **What happened:** one collector pod was Pending: `Insufficient memory`. A DaemonSet pod is pinned to its node, so Karpenter can't help by adding a new node.
+- **Fix:** a `node-agent` PriorityClass. The scheduler preempted a lower-priority app pod, and Karpenter added a node for that evicted pod.
+- **Takeaway:** node agents need a priority class (or reserved headroom), or they're the first thing missing when nodes get busy.
