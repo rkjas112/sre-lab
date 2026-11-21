@@ -49,10 +49,12 @@ components:
 opentelemetry-collector:
   config:
     exporters:
-      otlp_grpc/jaeger: null
-      otlp_http/prometheus: null
-      opensearch: null
-      otlp_grpc/firepit: null
+      # Helm turns `null` on subchart values into empty blocks, which the collector rejects. So the chart's
+      # default exporters get inert placeholder endpoints and are left out of every pipeline (unused = never started).
+      otlp_grpc/jaeger: {endpoint: "unused.invalid:4317"}
+      otlp_http/prometheus: {endpoint: "http://unused.invalid:9090"}
+      opensearch: {http: {endpoint: "http://unused.invalid:9200"}}
+      otlp_grpc/firepit: {endpoint: "unused.invalid:4317"}
       otlp_grpc/tempo:
         endpoint: tempo.observability:4317
         tls: {insecure: true}

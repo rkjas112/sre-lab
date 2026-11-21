@@ -69,7 +69,7 @@ alerting:
             for: 5m
             labels: { severity: page }
             annotations:
-              summary: "{{ $labels.service }} error ratio is {{ $values.B.Value | printf \"%.1f\" }}%"
+              summary: Server-span error ratio above 5% for 5 minutes (see the service label)
             data:
               - refId: A
                 datasourceUid: mimir

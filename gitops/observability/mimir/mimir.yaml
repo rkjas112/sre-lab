@@ -72,7 +72,7 @@ spec:
       containers:
         - name: mimir
           image: grafana/mimir:3.2.6
-          args: ["-target=all", "-config.file=/etc/mimir/mimir.yaml"]
+          args: ["-target=all", "-config.file=/etc/mimir/mimir.yaml", "-activity-tracker.filepath=/data/metrics-activity.log"]
           ports:
             - { name: http, containerPort: 9009 }
             - { name: grpc, containerPort: 9095 }
