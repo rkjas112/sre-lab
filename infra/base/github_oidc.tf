@@ -19,10 +19,12 @@ data "aws_iam_policy_document" "gha_trust" {
       values   = ["sts.amazonaws.com"]
     }
     # Exact match: only pushes to main of this repo. Forks, PRs and other branches can't assume it (drill I1).
+    # GitHub's immutable subject format embeds the numeric owner and repo IDs, so a repo deleted and
+    # re-created under the same name (a "repo-jacking" attempt) does not inherit this AWS access.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values   = ["repo:${var.github_oidc_subject_prefix}:ref:refs/heads/main"]
     }
   }
 }

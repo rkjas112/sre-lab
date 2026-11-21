@@ -5,7 +5,7 @@ locals {
 }
 
 resource "aws_s3_bucket" "lgtm" {
-  for_each      = toset(local.lgtm)
+  for_each = toset(local.lgtm)
   # Fixed, non-secret names so gitops/ values can reference them without the account ID.
   bucket        = "${var.name}-${each.key}-${var.bucket_suffix}"
   force_destroy = true # telemetry is disposable; make down empties and removes it

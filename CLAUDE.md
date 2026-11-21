@@ -15,12 +15,12 @@ Build a production-style microservices platform on AWS, then break it in realist
 ## Cost guardrails (budget: $199.92 in credits)
 - The account is on the AWS free plan: credits are a hard cap and nothing is billed to a card, but near $0 AWS blocks creating EC2, EKS, ALB and NAT, and at $0 it closes the account. Keep a buffer; treat about $150 as the real budget. Never enable AWS Organizations or Control Tower: that moves the account to the paid plan. AWS FIS is blocked on this plan.
 - Phase 0 creates AWS Budgets alerts at $50 and $100.
-- Spot capacity for Karpenter's worker nodes, with a NodePool CPU limit capping the total; a single NAT gateway; no multi-region.
+- Free plan limits found on 2026-11-21: Spot is denied, and EC2 only launches Free Tier eligible types (the usable ones are c7i-flex.large and m7i-flex.large, both 2 vCPU). So system nodes are 2x c7i-flex.large and Karpenter launches on-demand m7i-flex/c7i-flex only, capped by a NodePool CPU limit of 10 (account quota: 16 on-demand vCPU). Estimate about $0.80 an hour while up. On a paid account the NodePool would allow Spot, many families and Graviton. Single NAT gateway; no multi-region.
 - `make down` destroys everything except the Terraform state bucket and ECR repositories; run it at the end of every day. `make up` brings it all back. Karpenter's nodes, the Load Balancer Controller's ALBs and PVC-backed EBS volumes are not in Terraform state, so `make down` first deletes the Ingresses, the PVCs and the Karpenter NodePools, waits until the ALBs, volumes and EC2 instances are gone, and only then runs `terraform destroy`. Otherwise they keep billing and block the VPC destroy.
 - A free S3 gateway endpoint keeps S3 traffic (Loki, Tempo, Mimir, ECR image layers) off the NAT gateway.
 - Pick an EKS version in standard support; extended support costs 6x.
 - Grafana and Argo CD are reached with `kubectl port-forward`, never exposed publicly. Only the shop is public, and only through CloudFront. The demo's `/feature` (flag UI) and `/loadgen` paths are blocked at CloudFront, so the public cannot flip failure flags.
-- Estimate: roughly $0.50-0.65 per hour while running (about $5-7 a day at 10 hours a day). Report actual spend from Cost Explorer each morning.
+- Estimate: roughly $0.80 per hour while running (about $8 a day at 10 hours a day). Report actual spend from Cost Explorer each morning.
 
 ## Settings to confirm with Rohit before Phase 1
 - AWS region: ap-southeast-2 (Sydney). The lab profile's AWS project is region-locked: projects only run in us-east-2, eu-north-1 and ap-southeast-2.
@@ -66,7 +66,7 @@ Inject the failure without telling Rohit the cause. Give only the symptom a user
 14. Kafka consumer lag via the demo's feature flag (74)
 15. A cost spike, found in Cost Explorer (99)
 16. Pods stuck Pending while Karpenter adds no node: NodePool CPU limit reached, or a missing discovery tag (doc # TBD)
-17. A Spot interruption on a Karpenter node, injected by sending a synthetic EC2 Spot Interruption Warning event to Karpenter's SQS queue, because FIS is blocked on the free plan (doc # TBD)
+17. An interruption on a Karpenter node (Spot interruption warning or scheduled maintenance), injected by sending a synthetic EC2 event to Karpenter's SQS queue, because FIS and Spot are blocked on the free plan (doc # TBD)
 18. Karpenter consolidation evicting a pod that should have stayed: PodDisruptionBudget, do-not-disrupt annotation (doc # TBD)
 19. EKS upgrade 1.35 -> 1.36: pre-checks (deprecated APIs, add-on and Karpenter compatibility, PDBs), control plane, add-ons, then nodes (doc # TBD)
 20. EKS upgrade 1.36 -> 1.37: Karpenter 1.14 does not support 1.37, so Karpenter must be upgraded to 1.15 first; the trap is upgrading the cluster first (doc # TBD)

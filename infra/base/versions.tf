@@ -29,6 +29,12 @@ variable "github_repo" {
   default     = "rkjas112/sre-lab"
 }
 
+variable "github_oidc_subject_prefix" {
+  description = "Immutable OIDC subject prefix: owner@owner_id/repo@repo_id (gh api repos/OWNER/REPO/actions/oidc/customization/sub)"
+  type        = string
+  default     = "rkjas112@304647394/sre-lab@1466387691"
+}
+
 variable "ecr_repos" {
   description = "Services built from source by GitHub Actions"
   type        = list(string)
