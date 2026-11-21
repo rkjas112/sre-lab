@@ -39,8 +39,6 @@ components:
       - name: DB_CONNECTION_STRING
         valueFrom:
           secretKeyRef: {name: astronomy-db-credentials, key: catalog_dsn}
-      - name: PRODUCT_CATALOG_PORT
-        value: "8O88"
     imageOverride:
       repository: 969788249226.dkr.ecr.ap-southeast-2.amazonaws.com/sre-lab/product-catalog
       tag: 4372bb8613fb8fd6649175a28ffcfabeb8b85221@sha256:6b8853be990382c6c8c39bbb5f35e15d306cb87a7c42f7a155c59370437c3071
