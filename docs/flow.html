@@ -124,7 +124,7 @@ const N={ // id: [x,y,label,sub,does,lives,by,why]
  kafka:[850,320,"Kafka","orders topic","Queues order events for async consumers.","Pod in otel-demo.","Argo CD","Consumer lag drill (14)."],
  acct:[850,410,"accounting","consumer",".NET consumer: reads orders from Kafka, writes to Postgres.","Pods in otel-demo.","Argo CD","Async path: failures here don't break checkout."],
  db:[850,220,"Postgres","EBS gp3 PVC","Stores products and orders on an encrypted EBS volume.","Pod in otel-demo; disk is EBS in one AZ.","Argo CD (+ PVC)","Single-AZ disk: drills 4-5 (stuck volume)."],
- col:[530,500,"OTel collector","gateway","Receives traces, metrics, logs from every service; sends to Tempo, Mimir, Loki.","Pod in otel-demo.","Argo CD (shop chart)","One pipeline, vendor-neutral."],
+ col:[530,500,"OTel collector","DaemonSet agent","Receives traces, metrics, logs from every service; redacts PII; sends to Tempo, Mimir, Loki.","One pod per node (DaemonSet otel-collector-agent) in otel-demo; PriorityClass node-agent so it can preempt on a full node.","Argo CD (shop chart)","One vendor-neutral pipeline, node-local so app telemetry never crosses nodes."],
  alloy:[530,590,"Alloy","grafana agent","Tails pod logs and scrapes kubelet, cAdvisor, kube-state-metrics.","Pod in observability.","Argo CD","Kubernetes signals the app doesn't emit."],
  tempo:[640,500,"Tempo","traces","Stores traces; generates span metrics and the service graph.","Pod + PVC in observability; data in S3.","Argo CD","Find the slow or failing hop."],
  loki:[750,500,"Loki","logs","Stores logs indexed by labels, linked to trace IDs.","Pod + PVC; chunks in S3.","Argo CD","Cheap log storage."],
