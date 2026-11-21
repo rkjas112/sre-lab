@@ -9,6 +9,7 @@ Block C  Delivery             CI/CD, rollback, zero-downtime
 Block D  AWS + Terraform      IAM, drift, state, networking, cost
 Block E  Theory (whiteboard)  architecture, internals, Linux
 Block F  Architect rounds     D1–D7 design, scale, DR, multi-account
+Block G  Observability        what to watch, navigate, alert, design it centrally
 ```
 
 ## Block A: detection (why didn't anything warn us?)
@@ -80,6 +81,20 @@ Answers drafted in [drills/theory-answers.md](drills/theory-answers.md); we rehe
 
 D1 production version · D2 multi-account · D3 DR · D4 10x scale · D5 zero-downtime + DB migrations · D6 identity end to end · D7 egress design. Security S1–S7, networking N1–N6, cost C1–C4 as in CLAUDE.md.
 
+## Block G: observability (senior depth)
+
+Questions written by Claude are labelled as Claude's, not as sourced.
+
+| # | Work | Hands-on / whiteboard |
+|---|---|---|
+| G1 | **What to watch:** RED for services (rate, errors, duration), USE for nodes (utilisation, saturation, errors), K8s signals (restarts, waiting reasons, pending pods, throttling). Build a "Service overview" dashboard (fills the empty SLO folder) | Hands-on |
+| G2 | **Navigate an incident:** metric spike → trace → log, on drill 01's data, then solo on a new injected failure (payment flag, drill 10) | Hands-on |
+| G3 | **Alert design:** SLI / SLO / error budget, multi-window burn-rate alerts, page vs ticket, alert fatigue, runbook links | Hands-on |
+| G4 | **Self-monitoring:** who watches the watchers? Drill 03 = the real tempo-0 crash; alerts on Mimir/Loki/Tempo health; a dead-man's-switch alert | Hands-on |
+| G5 | **Central design across clusters / AZs / regions:** agent per cluster → central store; `cluster`/`region` labels or tenants; zone-aware replication; per-region vs global; tail sampling; retention tiers; cost; self-hosted vs Grafana Cloud vs AMP/CloudWatch | Whiteboard + add `cluster`/`region` labels here |
+| G6 | **Cardinality:** a label explosion (user ID in a metric label) breaks Mimir; find it and limit it | Hands-on |
+| G7 | **Senior question bank:** observability questions with model answers, rehearsed out loud | Verbal |
+
 ## Suggested order
 
-A (detection) → B1–B3 → E1–E2 → C1–C2 → D-1, D-3 → B6–B7 + E6 → rest. Rehearse STAR stories after each block.
+A (detection) → G4 (drill 03) → G1–G3 → B1–B3 → E1–E2 → C1–C2 → D-1, D-3 → B6–B7 + E6 → rest. Rehearse STAR stories after each block.
