@@ -71,6 +71,20 @@ Inject the failure without telling Rohit the cause. Give only the symptom a user
 19. EKS upgrade 1.35 -> 1.36: pre-checks (deprecated APIs, add-on and Karpenter compatibility, PDBs), control plane, add-ons, then nodes (doc # TBD)
 20. EKS upgrade 1.36 -> 1.37: Karpenter 1.14 does not support 1.37, so Karpenter must be upgraded to 1.15 first; the trap is upgrading the cluster first (doc # TBD)
 
+## Identity and secrets (built, not just discussed)
+Interviewers ask this the most, so the lab builds every path for real:
+- **GitHub Actions -> AWS through OIDC**: an IAM role trusted only for `repo:rkjas112/sre-lab:ref:refs/heads/main`, audience `sts.amazonaws.com`; no AWS keys in GitHub.
+- **IRSA and Pod Identity side by side**: one workload uses IRSA (cluster OIDC provider, annotated ServiceAccount, AssumeRoleWithWebIdentity); the others use Pod Identity (agent add-on plus an association in EKS). Rohit must explain the differences: no per-cluster OIDC provider, trust policy reusable across clusters, association managed in the EKS API instead of on the ServiceAccount.
+- **Secrets**: AWS Secrets Manager holds the Postgres password; External Secrets Operator (Pod Identity, least privilege on that one secret ARN) syncs it to a Kubernetes Secret. Nothing secret in Git. EKS secrets are also envelope-encrypted with KMS.
+- **Human access**: EKS access entries; cluster-admin for the lab role, a read-only Kubernetes RBAC role for an "on-call" persona.
+
+Identity drills:
+- I1. GitHub OIDC trust too broad (`repo:*` or any branch): show how a fork or feature branch could push to ECR, then tighten it.
+- I2. IRSA AccessDenied: wrong audience, namespace or ServiceAccount name in the trust policy.
+- I3. Secret rotated in Secrets Manager, but the app keeps the old password: refresh interval, pod restart, Reloader.
+- I4. Missing Pod Identity association: the SDK falls back to the node role and either fails or, worse, succeeds with too much access.
+- I5. On-call user can't see logs or exec into pods: RBAC Role vs ClusterRole, access entry policies.
+
 ## Architect track
 The interviewer is a DevOps architect, so most practice time goes here: security, networking, design and cost. Same rules as the drills above (symptom only, hints on request, STAR story after). Design rounds are verbal whiteboard sessions: Rohit draws and defends, Claude pushes back like an interviewer. Questions written by Claude are labelled as Claude's, not as sourced.
 
