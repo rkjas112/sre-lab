@@ -1,0 +1,62 @@
+# SRE interview lab: Astronomy Shop on EKS
+
+## Goal
+Build a production-style microservices platform on AWS, then break it in realistic ways and debug it, so Rohit has first-hand stories for SRE/DevOps interviews next week. Learning beats speed: every step must be something he can explain in an interview.
+
+## Working rules
+- Rohit runs or approves every command. Before each phase, say in 2-3 lines what it builds and why; after it, give the one-line interview takeaway.
+- Commits are authored by Rohit only. Never add `Co-Authored-By`, "Generated with Claude Code" or any other attribution line to commits or PR descriptions.
+- No secrets in Git. No long-lived AWS keys anywhere: GitHub Actions uses OIDC; pods use EKS Pod Identity.
+- Use the AWS profile `lab` (`AWS_PROFILE=lab`). Never touch other profiles or accounts.
+- Check current versions before pinning (EKS, add-ons, Helm charts, Terraform providers). Pin what you choose.
+- Tag every AWS resource: `project=sre-lab`, `owner=rohit`.
+- Keep each phase's commands and checks in `docs/runbook.md`, in plain steps.
+
+## Cost guardrails (budget: about $300 in credits)
+- Phase 0 creates AWS Budgets alerts at $50 and $100.
+- Spot capacity for worker nodes, a single NAT gateway, no multi-region.
+- `make down` destroys everything except the Terraform state bucket and ECR repositories; run it at the end of every day. `make up` brings it all back.
+- Grafana and Argo CD are reached with `kubectl port-forward`, never exposed publicly. Only the shop frontend gets a public ALB.
+- Estimate: roughly $0.45-0.60 per hour while running. Report actual spend from Cost Explorer each morning.
+
+## Settings to confirm with Rohit before Phase 1
+- AWS region: (fill in)
+- GitHub repo for this lab: (fill in)
+- Interview date: (fill in)
+
+## Architecture
+- **Terraform** (`infra/`): S3 remote state with native locking (`use_lockfile`); VPC across 3 AZs, public and private subnets, one NAT gateway; EKS with a managed node group of 3 Spot nodes, about 4 vCPU and 16 GiB each (mixed instance types); add-ons VPC CNI, CoreDNS, kube-proxy, EBS CSI driver, Pod Identity agent, metrics-server; AWS Load Balancer Controller; ECR repositories; S3 buckets for Loki, Tempo and Mimir with Pod Identity access; an IAM role GitHub Actions assumes through OIDC, trusted only from the lab repo's main branch; Argo CD installed once with `helm_release`, pointing at a root app-of-apps.
+- **GitOps** (`gitops/`): Argo CD app-of-apps, one Application per component, auto-sync with self-heal. Folders: `platform/`, `observability/`, `shop/`.
+- **App**: the OpenTelemetry Demo (Astronomy Shop) Helm chart, about 15-20 services plus Kafka, a Redis-compatible cache, PostgreSQL and the load generator. Disable the chart's own Grafana, Prometheus, Jaeger and OpenSearch, and point its OpenTelemetry Collector at our LGTM stack. Run PostgreSQL as a StatefulSet on gp3 EBS so storage failures are real.
+- **CI/CD** (`.github/workflows/`): for 2-3 services built from source (for example frontend, checkout, cart), build with Docker buildx, scan with Trivy, push to ECR by digest, then commit the new image tag to `gitops/` so Argo CD deploys it. The other services use upstream images.
+- **Observability (LGTM)**: Grafana Alloy as the collector; Loki, Tempo and Mimir with S3 storage, in small single-binary or monolithic modes; Grafana with all three data sources and trace-to-logs and trace-to-metrics links; dashboards for golden signals per service, Kubernetes nodes and pods; a few SLO-style alert rules.
+- **Exposure**: the frontend through an ALB Ingress (IP target mode).
+
+## Phases
+0. Prerequisites: check tools (terraform, aws, kubectl, helm, argocd, gh, docker), `aws sts get-caller-identity` with the `lab` profile, the budget alerts, and the state bucket.
+1. Network and EKS with Terraform. Check: nodes Ready across 3 AZs.
+2. Cluster add-ons, Load Balancer Controller, ECR, S3 buckets, IAM. Check: a test Ingress gets an ALB.
+3. Argo CD and the app-of-apps. Check: Argo CD shows every app Synced and Healthy.
+4. LGTM stack. Check: Grafana shows logs, traces and metrics from a test pod.
+5. Astronomy Shop. Check: the shop works through the ALB, traces appear in Tempo.
+6. GitHub Actions pipeline. Check: a code change in one service reaches the cluster through Git, with no manual kubectl.
+7. Failure drills (below).
+
+## Failure drills
+Inject the failure without telling Rohit the cause. Give only the symptom a user or an alert would show, then coach with hints, one at a time, only when he asks or is stuck for about 10 minutes. After each drill: root cause, fix, prevention, and a 2-minute interview story in STAR form. The doc entry number is the matching answer in his interview prep doc.
+
+1. Pod in CrashLoopBackOff from a bad config value (33)
+2. OOMKilled service, then a slow memory leak via the demo's feature flag (2, 4)
+3. HPA not scaling under load from the load generator (41, 122)
+4. PVC stuck in Pending from a broken StorageClass (113)
+5. PostgreSQL pod stuck in ContainerCreating after its node is drained to another AZ (115)
+6. 502s at the ALB during a deploy (22, 50)
+7. Cross-namespace calls failing after a default-deny NetworkPolicy (119)
+8. CoreDNS scaled down or overloaded (8, 119)
+9. A bad release that has to be rolled back through Argo CD (49, 51)
+10. Payment failures from the demo's feature flag, found through traces (125)
+11. A node terminated by hand (36)
+12. Terraform drift from a console change, and a stuck state lock (63, 65)
+13. An image built for the wrong CPU architecture (120)
+14. Kafka consumer lag via the demo's feature flag (74)
+15. A cost spike, found in Cost Explorer (99)
