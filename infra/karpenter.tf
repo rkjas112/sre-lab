@@ -11,6 +11,10 @@ module "karpenter" {
   # Controller IAM through Pod Identity
   create_pod_identity_association = true
 
+  # The controller policy is ~7 KB: over the 6,144-character limit for managed policies,
+  # under the 10,240 limit for inline role policies.
+  enable_inline_policy = true
+
   # Fixed node role name so the EC2NodeClass in Git can reference it
   node_iam_role_use_name_prefix = false
   node_iam_role_name            = "${var.name}-karpenter-node"
