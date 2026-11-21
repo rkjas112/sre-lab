@@ -22,7 +22,7 @@ Rohit is comfortable with incident management and behavioural questions. The foc
 | Mon 11-23 | **Networking** | DNS: CoreDNS down (B6), `dig`/`nslookup` from a pod; connectivity ladder `ping → nc → curl -v`; 502 vs 504 at ALB (N1); security group break (N2); NAT blackhole (D-4) | E5; TCP handshake, TLS, L4/L7, `tcpdump` reading |
 | Tue 11-24 | **Databases** (lab Postgres) | Connections exhausted; slow query → `EXPLAIN ANALYZE` → index; lock/blocking session; disk full | Replication + failover, backup/restore (`pg_dump` vs PITR), RDS Multi-AZ vs read replica, Aurora, connection pooling (PgBouncer); then a full mock |
 
-Nothing is dropped; it's ordered. **Tier 1** (before Wed) is the table above plus two hands-on: D-1 (Terraform drift + stuck lock) and C3 (CI blocked by a CVE). **Tier 2** (as soon as Tier 1 is done, or if the interview is Fri or later) runs hands-on as originally planned: D-2, D-3, I1, C1, C2, C4–C8, G1–G6, then Block F whiteboards. Terraform, GitHub Actions and AWS design also get a 15–20 min verbal slot every day so they stay sharp meanwhile.
+Nothing is dropped; it's ordered. **Tier 1** (before Wed) is the table above plus two hands-on: D-1 (Terraform drift + stuck lock) and C3 (CI blocked by a CVE). **Tier 2** (as soon as Tier 1 is done, or if the interview is Fri or later) runs **everything else in this file and in CLAUDE.md** hands-on as originally planned: Block B (B1–B8), Block C (C1–C8, incl. Argo CD/Helm), Block D (D-2–D-6), Block G (observability G1–G7), Block A leftovers (A4–A5), failure drills 1–20, identity I1–I5, security S1–S7, networking N1–N6, cost C1–C4, then Block E and F whiteboards. Terraform, GitHub Actions and AWS design also get a 15–20 min verbal slot every day so they stay sharp meanwhile.
 
 ## Block A: detection (why didn't anything warn us?)
 
@@ -63,6 +63,9 @@ Finding on 2026-11-21 (see story 14): during drills 01 and 02 **no alert reached
 | C3 | CI blocked by a CRITICAL CVE: triage or dated exception | S1 #18 |
 | C4 | Make the pipeline faster: buildx cache, path filters, matrix | S1 #16 |
 | C5 | Extend CI to more services (today: checkout, product-catalog) | S1 #14, S2 #1 |
+| C6 | Someone runs `kubectl edit`; Argo CD self-heals it back ("my fix keeps disappearing") | Claude-written |
+| C7 | Argo CD app stuck OutOfSync / sync failed: bad YAML, missing CRD, sync-wave order | Claude-written |
+| C8 | Helm chart version bump breaks a values key: `helm template` + diff before merging | Claude-written |
 
 ## Block D: AWS and Terraform
 
