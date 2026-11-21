@@ -15,6 +15,7 @@ Question lists from outside, mapped to the lab: [question-map.md](question-map.m
 |---|---|---|---|
 | 01 | [Products missing: a service in CrashLoopBackOff](01-crashloop-bad-config.md) | Kubernetes troubleshooting | Guided ✅ |
 | 02 | [Deploy stuck: CreateContainerConfigError, missing Secret key](02-createcontainerconfigerror-secret-key.md) | Kubernetes, secrets, rolling updates | Solo ✅ |
+| 03 | [Tracing down: Tempo OOMKilled while completing a block](03-tempo-oomkilled-block.md) | Kubernetes memory, StatefulSets, observability | Guided (in progress) |
 
 ## Part B: build problems (setup learnings)
 
