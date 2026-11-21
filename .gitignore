@@ -28,3 +28,4 @@ kubeconfig
 .DS_Store
 .idea/
 .vscode/
+infra/tfplan
