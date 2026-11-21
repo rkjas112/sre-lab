@@ -72,7 +72,10 @@ spec:
       containers:
         - name: mimir
           image: grafana/mimir:3.2.6
-          args: ["-target=all", "-config.file=/etc/mimir/mimir.yaml", "-activity-tracker.filepath=/data/metrics-activity.log"]
+          args: ["-target=all", "-config.file=/etc/mimir/mimir.yaml"]
+          # Mimir runs as non-root and writes several relative paths (activity log, ./data-ruler, ...).
+          # Run it from the PVC so all of them are writable.
+          workingDir: /data
           ports:
             - { name: http, containerPort: 9009 }
             - { name: grpc, containerPort: 9095 }

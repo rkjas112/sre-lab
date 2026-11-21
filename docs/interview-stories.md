@@ -60,7 +60,7 @@ the fix, and the takeaway. Practise each as a 2-minute STAR answer after the set
 
 ## 11. Mimir couldn't start: permission denied on its activity file
 - **What happened:** `failed to create activity file: open ./metrics-activity.log: permission denied`. Mimir runs as a non-root user, and its working directory isn't writable.
-- **Fix:** `-activity-tracker.filepath=/data/metrics-activity.log` (the PVC).
+- **Fix:** first `-activity-tracker.filepath=/data/...`, which only moved the crash to the next relative path (`./data-ruler/`). The real fix was `workingDir: /data`, so every relative path lands on the PVC.
 - **Second problem:** the fixed spec didn't roll out. A StatefulSet won't replace a pod that is crashlooping on the old revision, so the pod had to be deleted by hand.
 - **Takeaway:** running as non-root means every path a process writes must be a volume. A StatefulSet rollout can wedge on a broken pod.
 
