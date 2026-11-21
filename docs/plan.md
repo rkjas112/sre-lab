@@ -22,7 +22,7 @@ Rohit is comfortable with incident management and behavioural questions. The foc
 | Mon 11-23 | **Networking** | DNS: CoreDNS down (B6), `dig`/`nslookup` from a pod; connectivity ladder `ping → nc → curl -v`; 502 vs 504 at ALB (N1); security group break (N2); NAT blackhole (D-4) | E5; TCP handshake, TLS, L4/L7, `tcpdump` reading |
 | Tue 11-24 | **Databases** (lab Postgres) | Connections exhausted; slow query → `EXPLAIN ANALYZE` → index; lock/blocking session; disk full | Replication + failover, backup/restore (`pg_dump` vs PITR), RDS Multi-AZ vs read replica, Aurora, connection pooling (PgBouncer); then a full mock |
 
-If the interview moves to Fri, Blocks C, G and F come back as hands-on.
+Nothing is dropped; it's ordered. **Tier 1** (before Wed) is the table above plus two hands-on: D-1 (Terraform drift + stuck lock) and C3 (CI blocked by a CVE). **Tier 2** (as soon as Tier 1 is done, or if the interview is Fri or later) runs hands-on as originally planned: D-2, D-3, I1, C1, C2, C4–C8, G1–G6, then Block F whiteboards. Terraform, GitHub Actions and AWS design also get a 15–20 min verbal slot every day so they stay sharp meanwhile.
 
 ## Block A: detection (why didn't anything warn us?)
 
