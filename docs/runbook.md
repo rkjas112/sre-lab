@@ -70,7 +70,7 @@ Check: `kubectl get nodes -L topology.kubernetes.io/zone,node.kubernetes.io/inst
 Same `make plan apply`. Checks:
 - `kubectl -n kube-system get deploy karpenter aws-load-balancer-controller` are Available.
 - Scale a test deployment and watch `kubectl get nodeclaims` add an m7i/c7i-flex node, then remove it after scaling down.
-- `terraform -chdir=infra output cloudfront_url` answers; `curl http://<alb-dns>` returns 403 (only CloudFront gets through).
+- `terraform -chdir=infra output cloudfront_url` answers; `curl -m 5 http://<alb-dns>` times out (the security group admits only CloudFront's IP ranges; a CloudFront request without the secret header would get 403).
 
 ## Phase 3: Argo CD
 `kubectl -n argocd port-forward svc/argocd-server 8080:80`, then open http://localhost:8080.
