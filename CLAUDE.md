@@ -14,8 +14,8 @@ Build a production-style microservices platform on AWS, then break it in realist
 
 ## Cost guardrails (budget: about $300 in credits)
 - Phase 0 creates AWS Budgets alerts at $50 and $100.
-- Spot capacity for worker nodes, a single NAT gateway, no multi-region.
-- `make down` destroys everything except the Terraform state bucket and ECR repositories; run it at the end of every day. `make up` brings it all back.
+- Spot capacity for Karpenter's worker nodes, with a NodePool CPU limit capping the total; a single NAT gateway; no multi-region.
+- `make down` destroys everything except the Terraform state bucket and ECR repositories; run it at the end of every day. `make up` brings it all back. Karpenter's nodes are not in Terraform state, so `make down` first deletes the Karpenter NodePools, waits until their EC2 instances are gone, and only then runs `terraform destroy`.
 - Grafana and Argo CD are reached with `kubectl port-forward`, never exposed publicly. Only the shop frontend gets a public ALB.
 - Estimate: roughly $0.45-0.60 per hour while running. Report actual spend from Cost Explorer each morning.
 
@@ -25,8 +25,8 @@ Build a production-style microservices platform on AWS, then break it in realist
 - Interview date: Fri 2026-11-27 requested (Wed 2026-11-25 first offered); not confirmed yet
 
 ## Architecture
-- **Terraform** (`infra/`): S3 remote state with native locking (`use_lockfile`); VPC across 3 AZs, public and private subnets, one NAT gateway; EKS with a managed node group of 3 Spot nodes, about 4 vCPU and 16 GiB each (mixed instance types); add-ons VPC CNI, CoreDNS, kube-proxy, EBS CSI driver, Pod Identity agent, metrics-server; AWS Load Balancer Controller; ECR repositories; S3 buckets for Loki, Tempo and Mimir with Pod Identity access; an IAM role GitHub Actions assumes through OIDC, trusted only from the lab repo's main branch; Argo CD installed once with `helm_release`, pointing at a root app-of-apps.
-- **GitOps** (`gitops/`): Argo CD app-of-apps, one Application per component, auto-sync with self-heal. Folders: `platform/`, `observability/`, `shop/`.
+- **Terraform** (`infra/`): S3 remote state with native locking (`use_lockfile`); VPC across 3 AZs, public and private subnets, one NAT gateway; EKS with a small on-demand managed node group (2 nodes) that runs the system pods and the Karpenter controller (Karpenter must never run on nodes it manages); Karpenter, with IAM through Pod Identity, an SQS interruption queue fed by EventBridge rules, and discovery tags on the subnets and security groups, launches every other node as Spot from many instance types; its EC2NodeClass carries the project and owner tags, because Terraform's default tags don't reach Karpenter's instances; add-ons VPC CNI, CoreDNS, kube-proxy, EBS CSI driver, Pod Identity agent, metrics-server; AWS Load Balancer Controller; ECR repositories; S3 buckets for Loki, Tempo and Mimir with Pod Identity access; an IAM role GitHub Actions assumes through OIDC, trusted only from the lab repo's main branch; Argo CD installed once with `helm_release`, pointing at a root app-of-apps.
+- **GitOps** (`gitops/`): Argo CD app-of-apps, one Application per component, auto-sync with self-heal. Folders: `platform/` (including Karpenter's NodePool and EC2NodeClass), `observability/`, `shop/`.
 - **App**: the OpenTelemetry Demo (Astronomy Shop) Helm chart, about 15-20 services plus Kafka, a Redis-compatible cache, PostgreSQL and the load generator. Disable the chart's own Grafana, Prometheus, Jaeger and OpenSearch, and point its OpenTelemetry Collector at our LGTM stack. Run PostgreSQL as a StatefulSet on gp3 EBS so storage failures are real.
 - **CI/CD** (`.github/workflows/`): for 2-3 services built from source (for example frontend, checkout, cart), build with Docker buildx, scan with Trivy, push to ECR by digest, then commit the new image tag to `gitops/` so Argo CD deploys it. The other services use upstream images.
 - **Observability (LGTM)**: Grafana Alloy as the collector; Loki, Tempo and Mimir with S3 storage, in small single-binary or monolithic modes; Grafana with all three data sources and trace-to-logs and trace-to-metrics links; dashboards for golden signals per service, Kubernetes nodes and pods; a few SLO-style alert rules.
@@ -34,8 +34,8 @@ Build a production-style microservices platform on AWS, then break it in realist
 
 ## Phases
 0. Prerequisites: check tools (terraform, aws, kubectl, helm, argocd, gh, docker), `aws sts get-caller-identity` with the `lab` profile, the budget alerts, and the state bucket.
-1. Network and EKS with Terraform. Check: nodes Ready across 3 AZs.
-2. Cluster add-ons, Load Balancer Controller, ECR, S3 buckets, IAM. Check: a test Ingress gets an ALB.
+1. Network and EKS with Terraform. Check: the system nodes are Ready, in different AZs.
+2. Cluster add-ons, Karpenter, Load Balancer Controller, ECR, S3 buckets, IAM. Check: a test Ingress gets an ALB; scaling a test deployment up adds a Karpenter Spot node, and scaling it down removes it.
 3. Argo CD and the app-of-apps. Check: Argo CD shows every app Synced and Healthy.
 4. LGTM stack. Check: Grafana shows logs, traces and metrics from a test pod.
 5. Astronomy Shop. Check: the shop works through the ALB, traces appear in Tempo.
@@ -60,3 +60,10 @@ Inject the failure without telling Rohit the cause. Give only the symptom a user
 13. An image built for the wrong CPU architecture (120)
 14. Kafka consumer lag via the demo's feature flag (74)
 15. A cost spike, found in Cost Explorer (99)
+16. Pods stuck Pending while Karpenter adds no node: NodePool CPU limit reached, or a missing discovery tag (doc # TBD)
+17. A Spot interruption on a Karpenter node, injected with AWS FIS (doc # TBD)
+18. Karpenter consolidation evicting a pod that should have stayed: PodDisruptionBudget, do-not-disrupt annotation (doc # TBD)
+
+## Parked (raise later)
+- Kong or another API gateway: Rohit asked to be reminded. Raise it after Phase 7 or after the interview, whichever comes first.
+- KEDA scaling the Kafka consumers on lag (fits drill 14): optional, only if there's time after Phase 5.
