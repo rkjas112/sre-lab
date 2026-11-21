@@ -97,6 +97,7 @@ The interviewer is a DevOps architect, so most practice time goes here: security
 - D3. Disaster recovery: RTO/RPO targets, backup and restore vs pilot light vs active-active, what that costs.
 - D4. Scale 10x for a sale: Karpenter limits, HPA and KEDA, database bottlenecks, CloudFront caching, load testing.
 - D5. Zero-downtime deploys and rollback: rolling vs blue-green vs canary (Argo Rollouts), DB migrations.
+- D7. Egress design, as a hands-on drill plus a whiteboard round. Hands-on: the private route table's NAT route is blackholed (simulating the single NAT's AZ failing); symptom only: new pods stuck ImagePullBackOff, Karpenter can't launch nodes, existing pods still serve. Rohit finds it and restores it. Whiteboard: defend the lab's single NAT, then redesign for production and price it: NAT gateway per AZ vs one shared vs NAT instance vs VPC endpoints only (with ECR pull-through cache), plus NAT per-GB charges, cross-AZ data charges, and a centralised egress VPC with Transit Gateway at multi-account scale.
 - D6. Secrets, identity and access end to end: Pod Identity vs IRSA, OIDC for CI, SSO for humans, break-glass.
 
 **Cost**
