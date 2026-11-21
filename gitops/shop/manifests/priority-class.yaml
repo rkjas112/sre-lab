@@ -1,0 +1,10 @@
+# Node agents (the OTel collector DaemonSet) must land on every node, even a full one.
+# Higher priority lets the scheduler preempt an app pod; Karpenter then adds capacity for that pod.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: node-agent
+value: 100000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: Per-node agents (telemetry collectors)
