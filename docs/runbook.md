@@ -35,8 +35,16 @@ Check: plan is FREE and ACTIVE; on 2026-11-21 there were $199.92 in credits, 16 
 
 ### 0.3 Budget alerts
 
-(to be filled in when created)
+Budget `sre-lab`: $100 a month on gross usage (credits and refunds excluded, so it fires even though credits pay). Emails at 50% actual ($50), 100% actual ($100) and 100% forecasted. Created with `aws budgets create-budget` (Budgets is a us-east-1 API).
+
+```bash
+aws budgets describe-budget --region us-east-1 --account-id <account-id> --budget-name sre-lab
+```
 
 ### 0.4 Terraform state bucket
 
-(to be filled in when created)
+```bash
+./scripts/bootstrap-state.sh
+```
+
+Creates `sre-lab-tfstate-<account-id>` in ap-southeast-2: versioned, SSE-S3 encrypted, all public access blocked, HTTPS-only bucket policy, old versions expire after 30 days, tagged. Rerunning it is safe. Terraform locks state with `use_lockfile = true` (S3 native locking), so there is no DynamoDB table. `make down` never deletes this bucket.
