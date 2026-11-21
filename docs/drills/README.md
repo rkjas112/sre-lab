@@ -7,6 +7,8 @@ Everything to revise the day before and the morning of the interview. Two kinds 
 
 Cross-questions are written by Claude (practice questions, not sourced from a real interview), unless marked otherwise.
 
+Question lists from outside, mapped to the lab: [question-map.md](question-map.md).
+
 ## Part A: incidents (drills)
 
 | # | Incident | Area | Status |
