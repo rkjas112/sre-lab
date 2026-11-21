@@ -73,4 +73,5 @@ opentelemetry-collector:
           exporters: [otlp_http/mimir, debug]
         logs:
           exporters: [otlp_http/loki, debug]
-        profiles: null
+        profiles:
+          exporters: [debug]   # profiling backend (firepit) is disabled

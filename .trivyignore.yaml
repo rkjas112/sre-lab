@@ -1,0 +1,35 @@
+# Accepted Terraform scan findings. Every entry has a reason, the compensating control, and an expiry,
+# so an accepted risk gets re-reviewed instead of being silenced forever.
+misconfigurations:
+  - id: AWS-0040
+    statement: >-
+      EKS public API endpoint is restricted to the admin's /32 (validated: 0.0.0.0/0 is rejected) and nodes use the
+      private endpoint. Production: private endpoint only, reached through SSM, VPN or a bastion.
+    expired_at: 2027-01-31
+
+  - id: AWS-0053
+    statement: >-
+      The ALB must be internet-facing because CloudFront (non-VPC origin) connects to it. Its security group admits only
+      the CloudFront origin-facing prefix list, and the listener returns 403 without CloudFront's secret header.
+      Production: CloudFront VPC origin with an internal ALB.
+    expired_at: 2027-01-31
+
+  - id: AWS-0054
+    statement: >-
+      No owned domain, so no publicly trusted certificate for the ALB, and CloudFront rejects self-signed origin
+      certificates. Viewers use HTTPS to CloudFront; the CloudFront-to-ALB hop is HTTP on AWS's network.
+      Production: ACM certificate on the ALB and origin protocol HTTPS only.
+    expired_at: 2027-01-31
+
+  - id: AWS-0104
+    statement: >-
+      Nodes need outbound internet through the NAT gateway to pull public images and reach AWS APIs.
+      Production: egress through a central inspection VPC (Network Firewall) or a proxy allowlist, plus ECR
+      pull-through cache and VPC endpoints.
+    expired_at: 2027-01-31
+
+  - id: AWS-0132
+    statement: >-
+      Telemetry buckets use SSE-S3 (AES-256). A customer-managed KMS key adds cost and per-request KMS calls for
+      disposable 14-day data. Production: SSE-KMS with a CMK where data classification requires key control.
+    expired_at: 2027-01-31

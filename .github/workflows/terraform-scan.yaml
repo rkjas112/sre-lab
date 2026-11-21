@@ -25,3 +25,4 @@ jobs:
           scan-ref: infra
           severity: HIGH,CRITICAL
           exit-code: "1"
+          trivyignores: .trivyignore.yaml   # accepted risks, each with a reason and expiry
