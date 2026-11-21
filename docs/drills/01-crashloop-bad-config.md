@@ -1,6 +1,6 @@
 # 01. Products missing: a service in CrashLoopBackOff
 
-**Mode:** guided · **Area:** Kubernetes troubleshooting · **Date:** 2026-11-21
+**Mode:** guided · **Area:** Kubernetes troubleshooting · **Date:** 2026-11-21 · **Time to fix:** ~25 min
 
 ## The problem (as reported)
 
@@ -21,9 +21,10 @@ Reproduce ─▶ Locate the pod ─▶ Logs ─▶ Describe ─▶ Hypothesis �
 | 3. Logs | `kubectl logs <pod> -n otel-demo --previous` | `--previous` shows the run that crashed, not the fresh restart | `unable to retrieve container logs`: the old container's log was already cleaned up. Logs aren't always there |
 | 4. Describe | `kubectl describe pod <pod> -n otel-demo` | Kubernetes' own record exists even when the app logged nothing | See below |
 | 5. Hypothesis | Read Last State, Init Containers, Image, Events | Rule things out one by one | Bad startup config (see below) |
-| 6. Root cause | _in progress_ | | |
-| 7. Fix | _in progress_ | | |
-| 8. Verify | _in progress_ | | |
+| 5b. Find the value | `kubectl describe pod … \| sed -n '/Environment:/,/Mounts:/p'` | Cut 150 lines down to the config only | `PRODUCT_CATALOG_PORT: 8O88`: letter **O**, not zero. Compared with `FLAGD_PORT: 8013` |
+| 6. What changed? | `git log --oneline -5 -- gitops/shop/`, then `git show 6e2fb11` | GitOps: every change is a commit. Find the change, not just the value | Commit `6e2fb11` "shop: values cleanup" (17:42) added the line; incident started right after |
+| 7. Fix | `git revert --no-edit 6e2fb11` + `git push` | Revert is fast, safe on a shared branch, keeps the audit trail. Argo CD syncs it | New commit `c5612be` undoes the bad one |
+| 8. Verify | Reload the shop; `kubectl get pods -n otel-demo` | Confirm from the user's side and the cluster's side | Products back; pod `1/1 Running`, 0 restarts; Argo CD `Synced/Healthy` |
 
 ### Reading the describe output (step 4 → 5)
 
@@ -37,6 +38,33 @@ Events           Back-off restarting failed container
 
 Conclusion: a fine image and a reachable DB, yet it dies instantly every time, so the problem is **configuration read at startup**. Next: inspect `Environment:`.
 
+### Root cause
+
+```text
+Commit 6e2fb11 ("shop: values cleanup") set PRODUCT_CATALOG_PORT="8O88" (letter O)
+  → Argo CD synced it → app read the port at startup → invalid port → Go panic, exit 2
+  → kubelet restarted it → same crash → CrashLoopBackOff → /api/products 500, empty product list
+```
+
+![Products restored](img/01-products-restored.webp)
+
+### Prevention
+
+| Guard | How it stops this |
+|---|---|
+| CI renders and validates manifests (`helm template` + schema / policy check, e.g. a port must be numeric) | Bad value fails in the PR, never reaches the cluster |
+| PR review on `gitops/` with required approval | A second person reads the diff |
+| Readiness probe + rolling update with `maxUnavailable: 0` and 2+ replicas | The old pods keep serving while the new one crashes; users see nothing |
+| Alert on CrashLoopBackOff / restarts (we have "Container restarting repeatedly") | You hear about it before customers do |
+| Meaningful commit messages | "values cleanup" hid a behaviour change |
+
+### STAR (2 minutes)
+
+- **Situation:** customers reported the shop's home page loaded but no products showed; the products API returned 500.
+- **Task:** restore the product list and find what caused it.
+- **Action:** reproduced it in the browser, which showed the frontend was fine and something behind it failed. `kubectl get pods -A` showed product-catalog in CrashLoopBackOff. Logs from the crashed container were already gone, so I used `describe`: exit code 2, dying in the same second, image pulled and DB reachable, which pointed to startup config. The env vars showed the port set to `8O88` with a letter O. Because we run GitOps, I traced it to the commit that added it, reverted it with `git revert`, and Argo CD rolled it out.
+- **Result:** products back within about 25 minutes, no kubectl changes, full audit trail. Follow-ups: manifest validation in CI, two replicas with a readiness probe so a bad rollout doesn't take the service down, and a restart alert.
+
 ## Commands used
 
 ```bash
@@ -45,7 +73,13 @@ kubectl get pods -n otel-demo                               # one namespace
 kubectl logs <pod> -n otel-demo --previous                  # logs of the crashed container
 kubectl describe pod <pod> -n otel-demo                     # Kubernetes' view: state, config, events
 kubectl describe pod <pod> -n otel-demo | sed -n '/Environment:/,/Mounts:/p'   # only the env vars
+git log --oneline -5 -- gitops/shop/                        # recent changes to the shop's config only
+git log -3 --format='%h %ad %an %s' --date=relative -- gitops/shop/   # with time and author
+git show <commit>                                           # the diff of one commit
+git revert --no-edit <commit> && git push                   # undo it safely
 ```
+
+Gotcha: `sed` (or `grep`) run alone waits for input on stdin and looks "hung". It needs text piped in with `|`. Press Ctrl+C to get out.
 
 ## Cross-questions
 
@@ -72,3 +106,18 @@ eksctl (or Terraform) manages the cluster in AWS; kubectl manages workloads insi
 
 **Q: Only one pod was red here. What if ten were?**
 Find the earliest failure (age, restart counts, event times). Dependencies fail first; everything that calls them shows symptoms after.
+
+**Q: How did you know it was config and not code?**
+The image hadn't changed (same digest as before) and it died in under a second. A code change would show a new image; a dependency issue would take seconds (timeouts).
+
+**Q: Why not `kubectl edit` to fix it fast?**
+Argo CD self-heal would put the bad value back from Git, and Git would still hold the bug. Fix the source of truth.
+
+**Q: `git revert` vs `git reset`?**
+Revert adds a new commit that undoes any chosen commit; history is kept and a normal push works. Reset rewrites history and needs a force-push, which breaks everyone else on a shared branch.
+
+**Q: Could users have been protected even with the bad commit?**
+Yes. With 2+ replicas, a readiness probe and `maxUnavailable: 0`, the rollout stalls on the crashing new pod while the old ones keep serving. Here the service ran a single replica, so the outage was total.
+
+**Q: How would you find this faster next time?**
+An alert on restarts points at the pod immediately; Argo CD's history shows which sync changed it; the diff shows the line.

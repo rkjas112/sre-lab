@@ -11,7 +11,7 @@ Cross-questions are written by Claude (practice questions, not sourced from a re
 
 | # | Incident | Area | Status |
 |---|---|---|---|
-| 01 | [Products missing: a service in CrashLoopBackOff](01-crashloop-bad-config.md) | Kubernetes troubleshooting | Guided, in progress |
+| 01 | [Products missing: a service in CrashLoopBackOff](01-crashloop-bad-config.md) | Kubernetes troubleshooting | Guided ✅ · solo variant next |
 
 ## Part B: build problems (setup learnings)
 
