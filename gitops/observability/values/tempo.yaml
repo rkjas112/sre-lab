@@ -10,8 +10,11 @@ tempo:
   reportingEnabled: false
   retention: 168h
   resources:
-    requests: { cpu: 100m, memory: 512Mi }
-    limits: { memory: 1536Mi }
+    requests: { cpu: 100m, memory: 2Gi }   # reserved, not just allowed: the node was overcommitted (drill 03)
+    limits: { memory: 3Gi }
+  ingester:                                # smaller blocks so completing one fits in memory (drill 03)
+    max_block_bytes: 104857600             # 100 MB (default 500 MB)
+    max_block_duration: 5m                 # default 30m
   metricsGenerator:
     enabled: true
     remoteWriteUrl: http://mimir.observability:9009/api/v1/push
