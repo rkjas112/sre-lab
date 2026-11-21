@@ -1,0 +1,10 @@
+# Keep the entry point up during node consolidation and drains.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: frontend-proxy
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: frontend-proxy

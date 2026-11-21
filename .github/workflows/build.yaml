@@ -1,0 +1,122 @@
+# Build -> scan -> push -> deploy-by-Git for the services we own.
+# AWS access is via OIDC (role trusted only for this repo's main branch); no AWS keys in GitHub.
+# Deploy = commit the new image digest into gitops/shop/values.yaml; Argo CD does the rest.
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/checkout/**", "src/product-catalog/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write     # to commit the image bump
+  id-token: write     # to get the OIDC token for AWS
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.pick.outputs.services }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 2 }
+      - id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo 'services=["checkout","product-catalog"]' >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          s=$(git diff --name-only HEAD~1 HEAD -- src | cut -d/ -f2 | sort -u | grep -E '^(checkout|product-catalog)$' | jq -R . | jq -sc .)
+          echo "services=$s" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.changes.outputs.services) }}
+    outputs:
+      checkout: ${{ steps.out.outputs.checkout }}
+      product-catalog: ${{ steps.out.outputs.product-catalog }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_GHA_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build (load locally for scanning)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/${{ matrix.service }}/Dockerfile
+          platforms: linux/amd64        # nodes are amd64 only on this account (drill 13 breaks this on purpose)
+          load: true
+          tags: local/${{ matrix.service }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - name: Scan image (fail on fixable CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: local/${{ matrix.service }}:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Push
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/${{ matrix.service }}/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/sre-lab/${{ matrix.service }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+
+      - id: out
+        run: echo "${{ matrix.service }}=${{ steps.ecr.outputs.registry }}/sre-lab/${{ matrix.service }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bump image digests in gitops
+        env:
+          CHECKOUT: ${{ needs.build.outputs.checkout }}
+          CATALOG: ${{ needs.build.outputs.product-catalog }}
+        run: |
+          set_image() {  # $1 component, $2 repo@digest
+            [ -z "$2" ] && return 0
+            repo="${2%@*}"; digest="${2#*@}"
+            yq -i ".components.\"$1\".imageOverride.repository = \"$repo\" | .components.\"$1\".imageOverride.tag = \"$GITHUB_SHA@$digest\"" gitops/shop/values.yaml
+          }
+          set_image checkout "$CHECKOUT"
+          set_image product-catalog "$CATALOG"
+          git diff --stat
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gitops/shop/values.yaml
+          git diff --cached --quiet && exit 0
+          git commit -m "deploy: ${GITHUB_SHA::7} to shop"
+          git push

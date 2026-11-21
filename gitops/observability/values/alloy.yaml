@@ -1,0 +1,136 @@
+# One Alloy pod collects Kubernetes signals the demo's own OTel collector doesn't:
+# pod logs (via the API, no hostPath), cAdvisor and kubelet metrics, kube-state-metrics.
+controller:
+  type: deployment
+  replicas: 1
+alloy:
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  configMap:
+    content: |
+      // ---------- Logs: every pod's stdout/stderr -> Loki ----------
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          target_label  = "app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_node_name"]
+          target_label  = "node"
+        }
+      }
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.write.default.receiver]
+      }
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.observability:3100/loki/api/v1/push"
+        }
+      }
+
+      // ---------- Metrics: kubelet + cAdvisor through the API server proxy ----------
+      discovery.kubernetes "nodes" {
+        role = "node"
+      }
+      discovery.relabel "cadvisor" {
+        targets = discovery.kubernetes.nodes.targets
+        rule {
+          replacement  = "kubernetes.default.svc:443"
+          target_label = "__address__"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_node_name"]
+          regex         = "(.+)"
+          replacement   = "/api/v1/nodes/$1/proxy/metrics/cadvisor"
+          target_label  = "__metrics_path__"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_node_name"]
+          target_label  = "node"
+        }
+      }
+      discovery.relabel "kubelet" {
+        targets = discovery.kubernetes.nodes.targets
+        rule {
+          replacement  = "kubernetes.default.svc:443"
+          target_label = "__address__"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_node_name"]
+          regex         = "(.+)"
+          replacement   = "/api/v1/nodes/$1/proxy/metrics"
+          target_label  = "__metrics_path__"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_node_name"]
+          target_label  = "node"
+        }
+      }
+      prometheus.scrape "cadvisor" {
+        job_name          = "cadvisor"
+        targets           = discovery.relabel.cadvisor.output
+        scheme            = "https"
+        scrape_interval   = "30s"
+        bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+        tls_config {
+          ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+        }
+        forward_to = [prometheus.remote_write.mimir.receiver]
+      }
+      prometheus.scrape "kubelet" {
+        job_name          = "kubelet"
+        targets           = discovery.relabel.kubelet.output
+        scheme            = "https"
+        scrape_interval   = "30s"
+        bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+        tls_config {
+          ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+        }
+        forward_to = [prometheus.remote_write.mimir.receiver]
+      }
+
+      // ---------- kube-state-metrics: deployments, pods, HPA, PVC state ----------
+      discovery.kubernetes "ksm" {
+        role = "endpoints"
+        namespaces {
+          names = ["observability"]
+        }
+      }
+      discovery.relabel "ksm" {
+        targets = discovery.kubernetes.ksm.targets
+        rule {
+          source_labels = ["__meta_kubernetes_service_name"]
+          regex         = "kube-state-metrics"
+          action        = "keep"
+        }
+      }
+      prometheus.scrape "ksm" {
+        job_name        = "kube-state-metrics"
+        targets         = discovery.relabel.ksm.output
+        scrape_interval = "30s"
+        forward_to      = [prometheus.remote_write.mimir.receiver]
+      }
+
+      prometheus.remote_write "mimir" {
+        endpoint {
+          url = "http://mimir.observability:9009/api/v1/push"
+        }
+      }

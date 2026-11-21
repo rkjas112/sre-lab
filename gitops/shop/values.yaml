@@ -1,0 +1,73 @@
+# Astronomy Shop (OpenTelemetry demo). Its own Jaeger/Prometheus/Grafana/OpenSearch are off;
+# its collector sends traces to Tempo, metrics to Mimir and logs to Loki.
+
+jaeger: { enabled: false }
+prometheus: { enabled: false }
+grafana: { enabled: false }
+opensearch: { enabled: false }
+
+components:
+  # Postgres keeps its data on an EBS volume (PVC in gitops/shop/manifests). A Deployment with a ReadWriteOnce
+  # volume is a deliberate weak spot: a rolling update or a move to another AZ gets stuck (drills 4-5).
+  astronomy-db:
+    podAnnotations:
+      reloader.stakater.com/auto: "true"
+    env:
+      - name: POSTGRES_PASSWORD
+        valueFrom:
+          secretKeyRef: { name: astronomy-db-credentials, key: superuser_password }
+    additionalVolumeMounts:
+      - name: data
+        mountPath: /var/lib/postgresql
+    additionalVolumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: astronomy-db-data
+    resources:
+      limits: { memory: 256Mi }
+
+  # Connection strings come from Secrets Manager via External Secrets; Reloader restarts on change.
+  accounting:
+    podAnnotations:
+      reloader.stakater.com/auto: "true"
+    envOverrides:
+      - name: DB_CONNECTION_STRING
+        valueFrom:
+          secretKeyRef: { name: astronomy-db-credentials, key: accounting_dsn }
+
+  product-catalog:
+    podAnnotations:
+      reloader.stakater.com/auto: "true"
+    envOverrides:
+      - name: DB_CONNECTION_STRING
+        valueFrom:
+          secretKeyRef: { name: astronomy-db-credentials, key: catalog_dsn }
+
+opentelemetry-collector:
+  config:
+    exporters:
+      otlp_grpc/jaeger: null
+      otlp_http/prometheus: null
+      opensearch: null
+      otlp_grpc/firepit: null
+      otlp_grpc/tempo:
+        endpoint: tempo.observability:4317
+        tls: { insecure: true }
+        sending_queue: { batch: {} }
+      otlp_http/mimir:
+        endpoint: http://mimir.observability:9009/otlp
+        tls: { insecure: true }
+        sending_queue: { batch: {} }
+      otlp_http/loki:
+        endpoint: http://loki.observability:3100/otlp
+        tls: { insecure: true }
+        sending_queue: { batch: {} }
+    service:
+      pipelines:
+        traces:
+          exporters: [otlp_grpc/tempo, debug, span_metrics]
+        metrics:
+          exporters: [otlp_http/mimir, debug]
+        logs:
+          exporters: [otlp_http/loki, debug]
+        profiles: null

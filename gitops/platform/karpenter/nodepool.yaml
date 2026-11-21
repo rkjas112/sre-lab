@@ -1,0 +1,34 @@
+# What Karpenter may launch, and how much in total.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: default
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: default
+      expireAfter: 168h                  # recycle nodes weekly (fresh AMI, no snowflakes)
+      # The account is on the AWS free plan: Spot is denied and only Free Tier eligible types can launch.
+      # So Karpenter picks between the two eligible types big enough for Kubernetes, on-demand only.
+      # On a paid account this becomes: capacity-type [spot, on-demand], many families, amd64 + arm64.
+      requirements:
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["m7i-flex.large", "c7i-flex.large"]
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+  limits:
+    cpu: "10"                            # hard cost cap: 5 nodes; the account quota is 16 on-demand vCPU (drill 16)
+    memory: 40Gi
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 2m
+    budgets:
+      - nodes: "1"                       # disrupt at most one node at a time

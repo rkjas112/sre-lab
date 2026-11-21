@@ -30,3 +30,15 @@ variable "admin_cidrs" {
     error_message = "Pass at least one CIDR, and never 0.0.0.0/0."
   }
 }
+
+variable "github_repo" {
+  description = "owner/name of the lab repository (Argo CD source)"
+  type        = string
+  default     = "rkjas112/sre-lab"
+}
+
+variable "bucket_suffix" {
+  description = "Random suffix that makes the LGTM bucket names globally unique (not a secret)"
+  type        = string
+  default     = "my3k6j"
+}

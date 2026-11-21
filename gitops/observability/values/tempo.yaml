@@ -1,0 +1,35 @@
+# Tempo monolithic, traces in S3 (service account "tempo"). Metrics generator builds the service graph
+# and span metrics and writes them to Mimir.
+serviceAccount:
+  name: tempo
+persistence:
+  enabled: true
+  size: 10Gi
+  storageClassName: gp3
+tempo:
+  reportingEnabled: false
+  retention: 168h
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1536Mi }
+  metricsGenerator:
+    enabled: true
+    remoteWriteUrl: http://mimir.observability:9009/api/v1/push
+  storage:
+    trace:
+      backend: s3
+      s3:
+        bucket: sre-lab-tempo-my3k6j
+        endpoint: s3.ap-southeast-2.amazonaws.com
+        region: ap-southeast-2
+      wal:
+        path: /var/tempo/wal
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: "0.0.0.0:4317" }
+        http: { endpoint: "0.0.0.0:4318" }
+  overrides:
+    defaults:
+      metrics_generator:
+        processors: [service-graphs, span-metrics]

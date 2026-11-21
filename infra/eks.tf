@@ -36,12 +36,33 @@ module "eks" {
     }
     kube-proxy = {}
     coredns    = {} # tolerates CriticalAddonsOnly by default, so it lands on the system nodes
+
+    aws-ebs-csi-driver = {
+      # IAM through Pod Identity: the association is part of the add-on, no ServiceAccount annotation
+      pod_identity_association = [{
+        role_arn        = module.ebs_csi_pod_identity.iam_role_arn
+        service_account = "ebs-csi-controller-sa"
+      }]
+      configuration_values = jsonencode({
+        controller = {
+          tolerations  = [{ key = "CriticalAddonsOnly", operator = "Exists" }]
+          nodeSelector = { role = "system" }
+        }
+      })
+    }
+
+    metrics-server = {
+      configuration_values = jsonencode({
+        tolerations  = [{ key = "CriticalAddonsOnly", operator = "Exists" }]
+        nodeSelector = { role = "system" }
+      })
+    }
   }
 
   eks_managed_node_groups = {
     system = {
       ami_type       = "AL2023_x86_64_STANDARD"
-      instance_types = ["t3.medium"]
+      instance_types = ["c7i-flex.large"] # free plan: only Free Tier eligible types can launch
       capacity_type  = "ON_DEMAND"
 
       min_size     = 2

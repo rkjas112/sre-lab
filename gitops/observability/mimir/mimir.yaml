@@ -1,0 +1,106 @@
+# Mimir in monolithic mode (-target=all): one pod, blocks in S3 (service account "mimir" -> Pod Identity).
+# The mimir-distributed chart runs ~10 components; this lab needs one.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mimir
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mimir-config
+data:
+  mimir.yaml: |
+    multitenancy_enabled: false
+    usage_stats: { enabled: false }
+    server:
+      http_listen_port: 9009
+      grpc_listen_port: 9095
+      log_level: warn
+    common:
+      storage:
+        backend: s3
+        s3:
+          endpoint: s3.ap-southeast-2.amazonaws.com
+          region: ap-southeast-2
+          bucket_name: sre-lab-mimir-my3k6j
+    blocks_storage:
+      storage_prefix: blocks
+      tsdb: { dir: /data/tsdb }
+      bucket_store: { sync_dir: /data/tsdb-sync }
+    alertmanager_storage: { storage_prefix: alertmanager }
+    ruler_storage: { storage_prefix: ruler }
+    compactor:
+      data_dir: /data/compactor
+      sharding_ring: { kvstore: { store: inmemory } }
+    distributor:
+      ring: { kvstore: { store: inmemory } }
+    ingester:
+      ring:
+        kvstore: { store: inmemory }
+        replication_factor: 1
+    store_gateway:
+      sharding_ring:
+        kvstore: { store: inmemory }
+        replication_factor: 1
+    ruler:
+      ring: { kvstore: { store: inmemory } }
+    limits:
+      compactor_blocks_retention_period: 7d
+      max_global_series_per_user: 300000
+      ingestion_rate: 50000
+      ingestion_burst_size: 500000
+      otel_metric_suffixes_enabled: true
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mimir
+spec:
+  serviceName: mimir
+  replicas: 1
+  selector:
+    matchLabels: { app: mimir }
+  template:
+    metadata:
+      labels: { app: mimir }
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      serviceAccountName: mimir
+      securityContext: { fsGroup: 10001, runAsUser: 10001, runAsNonRoot: true }
+      containers:
+        - name: mimir
+          image: grafana/mimir:3.2.6
+          args: ["-target=all", "-config.file=/etc/mimir/mimir.yaml"]
+          ports:
+            - { name: http, containerPort: 9009 }
+            - { name: grpc, containerPort: 9095 }
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            initialDelaySeconds: 15
+          resources:
+            requests: { cpu: 200m, memory: 768Mi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/mimir }
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: config
+          configMap: { name: mimir-config }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: gp3
+        resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mimir
+spec:
+  selector: { app: mimir }
+  ports:
+    - { name: http, port: 9009, targetPort: http }
+    - { name: grpc, port: 9095, targetPort: grpc }

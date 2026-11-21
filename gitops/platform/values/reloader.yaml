@@ -1,0 +1,6 @@
+# Restarts pods whose Secret/ConfigMap changed (annotated with reloader.stakater.com/auto: "true").
+reloader:
+  watchGlobally: true
+  deployment:
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }
