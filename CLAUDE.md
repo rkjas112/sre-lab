@@ -20,9 +20,9 @@ Build a production-style microservices platform on AWS, then break it in realist
 - Estimate: roughly $0.45-0.60 per hour while running. Report actual spend from Cost Explorer each morning.
 
 ## Settings to confirm with Rohit before Phase 1
-- AWS region: (fill in)
-- GitHub repo for this lab: (fill in)
-- Interview date: (fill in)
+- AWS region: ap-southeast-2 (Sydney). The lab profile's AWS project is region-locked: projects only run in us-east-2, eu-north-1 and ap-southeast-2.
+- GitHub repo for this lab: rkjas112/sre-lab (private)
+- Interview date: Fri 2026-11-27 requested (Wed 2026-11-25 first offered); not confirmed yet
 
 ## Architecture
 - **Terraform** (`infra/`): S3 remote state with native locking (`use_lockfile`); VPC across 3 AZs, public and private subnets, one NAT gateway; EKS with a managed node group of 3 Spot nodes, about 4 vCPU and 16 GiB each (mixed instance types); add-ons VPC CNI, CoreDNS, kube-proxy, EBS CSI driver, Pod Identity agent, metrics-server; AWS Load Balancer Controller; ECR repositories; S3 buckets for Loki, Tempo and Mimir with Pod Identity access; an IAM role GitHub Actions assumes through OIDC, trusted only from the lab repo's main branch; Argo CD installed once with `helm_release`, pointing at a root app-of-apps.
