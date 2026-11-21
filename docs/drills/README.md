@@ -7,6 +7,8 @@ Everything to revise the day before and the morning of the interview. Two kinds 
 
 Cross-questions are written by Claude (practice questions, not sourced from a real interview), unless marked otherwise.
 
+**Final revision sheet (crisp, with ⭐ brownie points): [../revision.md](../revision.md).**
+
 Question lists from outside, mapped to the lab: [question-map.md](question-map.md). Theory answers for the gaps: [theory-answers.md](theory-answers.md). Full plan: [../plan.md](../plan.md).
 
 ## Part A: incidents (drills)
