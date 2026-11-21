@@ -41,3 +41,32 @@ LinkedIn article by Arvind Verma, published 2026-11-21. These are the article's 
 | 29 | A production issue you resolved | ✅ | Drill pages + build stories |
 
 **Gaps to add:** 4 (Linux node resources), 6 + 7 (container internals, entrypoint), 16 (pipeline speed), 21 (state moves).
+
+## Source 2: "DevOps Engineer, 1st round" (20 questions)
+
+Pasted by Rohit on 2026-11-21 from a social post; the original author and company are unknown, so "being asked right now" is unverified. Overlaps heavily with source 1. Only what's new or different is mapped here; the rest points to source 1's row.
+
+| # | Question (paraphrased) | Status | Where in the lab |
+|---|---|---|---|
+| 1 | CI/CD commit → production | ✅ | = S1 #14 |
+| 2 | What happens when a container runs | ❌ | = S1 #6 |
+| 3 | **How the scheduler places pods** | 🟡 | Story 13 (DaemonSet pod pinned, preemption, PriorityClass); taints/tolerations + nodeSelector on system nodes; Karpenter reacting to Pending pods (drill 16) |
+| 4 | CrashLoopBackOff | ✅ | **Drill 01** |
+| 5 | Readiness vs liveness | 🟡 | = S1 #10 |
+| 6 | **K8s architecture: API server, scheduler, etcd, controllers** | ❌ | Add: draw it, mapped to EKS (AWS runs the control plane; we see it via audit logs in CloudWatch) |
+| 7 | Service discovery | 🟡 | = S1 #12 |
+| 8 | **What `kubectl apply` does internally** | ❌ | Add: authn → authz (access entries/RBAC) → admission → etcd → controllers reconcile; client-side vs server-side apply (we use SSA in Argo CD) |
+| 9 | Deployment vs StatefulSet vs DaemonSet | ✅ | = S1 #9 |
+| 10 | Config across environments | ✅ | = S1 #13; Helm values per env |
+| 11 | **Terraform state + dependency graph** | 🟡 | S3 state with native lock; implicit deps vs `depends_on` (helm_release → module.eks) |
+| 12 | Terraform drift | 🟡 | Drill 12 |
+| 13 | IaC for multiple environments | 🟡 | = S1 #23; D2 |
+| 14 | DNS step by step | 🟡 | = S1 #3 |
+| 15 | **L4 vs L7 load balancer** | ✅ | ALB (L7: path rules, header check, WAF) vs NLB (L4); our ALB rule forwards only with CloudFront's secret header |
+| 16 | Slow under load: find the bottleneck | 🟡 | = S1 #27; drill 3 (HPA), D4 |
+| 17 | Monitoring and alerting design | ✅ | = S1 #28 |
+| 18 | **Secure service-to-service auth** | 🟡 | Pod Identity / IRSA for pod → AWS; gap for pod → pod: mTLS (service mesh), NetworkPolicy (drill 7) |
+| 19 | Zero-downtime deploys | 🟡 | = S1 #15; drill 02 showed the rolling-update math |
+| 20 | Prod down: debug step by step | ✅ | [triage-guide.md](../triage-guide.md); drills 01, 02 |
+
+**New gaps from source 2:** #6 control-plane architecture, #8 `kubectl apply` internals, #18 pod-to-pod auth (mTLS).
