@@ -66,14 +66,23 @@ data "aws_secretsmanager_secret" "postgres" {
   name = "sre-lab/postgres"
 }
 
+# Gmail SMTP credentials for Grafana alert emails. Created by hand with the CLI (the value never
+# touches Terraform state); Terraform only references it to grant ESO read access.
+data "aws_secretsmanager_secret" "grafana_smtp" {
+  name = "sre-lab/grafana-smtp"
+}
+
 module "eso_pod_identity" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "2.11.0"
 
-  name                                  = "${var.name}-external-secrets"
-  attach_external_secrets_policy        = true
-  external_secrets_secrets_manager_arns = [data.aws_secretsmanager_secret.postgres.arn]
-  external_secrets_create_permission    = false
+  name                           = "${var.name}-external-secrets"
+  attach_external_secrets_policy = true
+  external_secrets_secrets_manager_arns = [
+    data.aws_secretsmanager_secret.postgres.arn,
+    data.aws_secretsmanager_secret.grafana_smtp.arn,
+  ]
+  external_secrets_create_permission = false
 
   associations = {
     this = {

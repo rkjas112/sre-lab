@@ -5,6 +5,31 @@ resources:
   limits: { memory: 512Mi }
 grafana.ini:
   analytics: { reporting_enabled: false, check_for_updates: false }
+  smtp:
+    enabled: true
+    host: smtp.gmail.com:587
+    from_name: sre-lab alerts
+    startTLS_policy: MandatoryStartTLS
+
+# Alert email: Gmail app password lives in AWS Secrets Manager (sre-lab/grafana-smtp, created by hand).
+# External Secrets copies it into the Secret below; nothing secret is in Git, and the addresses aren't either.
+smtp:
+  existingSecret: grafana-smtp       # keys: user, password (chart defaults)
+envValueFrom:
+  GF_SMTP_FROM_ADDRESS: { secretKeyRef: { name: grafana-smtp, key: user } }
+  ALERT_EMAIL_TO:       { secretKeyRef: { name: grafana-smtp, key: to } }
+podAnnotations:
+  reloader.stakater.com/auto: "true"  # restart Grafana when the Secret changes (password rotation)
+extraObjects:
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata: { name: grafana-smtp, namespace: observability }
+    spec:
+      refreshInterval: 1h
+      secretStoreRef: { kind: ClusterSecretStore, name: aws-secrets-manager }
+      target: { name: grafana-smtp }
+      dataFrom:
+        - extract: { key: sre-lab/grafana-smtp }
 datasources:
   datasources.yaml:
     apiVersion: 1
@@ -53,8 +78,30 @@ dashboards:
     k8s-nodes:       { gnetId: 15759, revision: 40, datasource: Mimir }
     k8s-pods:        { gnetId: 15760, revision: 41, datasource: Mimir }
 
-# SLO-style alerts, provisioned from Git. Metrics come from Tempo's span-metrics generator and kube-state-metrics.
+# Alerting, all provisioned from Git: rules, where alerts go, and how they're grouped.
+# SLO rules use the collector's span metrics (traces_span_metrics_*, label service_name).
+# Kubernetes rules use kube-state-metrics; noDataState OK because "no matching series" means healthy.
 alerting:
+  contactpoints.yaml:
+    apiVersion: 1
+    contactPoints:
+      - orgId: 1
+        name: oncall-email
+        receivers:
+          - uid: oncall-email
+            type: email
+            settings:
+              addresses: $ALERT_EMAIL_TO    # from the grafana-smtp Secret, not Git
+              singleEmail: true
+  policies.yaml:
+    apiVersion: 1
+    policies:
+      - orgId: 1
+        receiver: oncall-email
+        group_by: [alertname, namespace]
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
   rules.yaml:
     apiVersion: 1
     groups:
@@ -69,15 +116,14 @@ alerting:
             for: 5m
             labels: { severity: page }
             annotations:
-              summary: Server-span error ratio above 5% for 5 minutes (see the service label)
+              summary: "Server-span error ratio above 5% for 5 minutes (see the service_name label)"
             data:
               - refId: A
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
                   expr: >-
-                    100 * sum by (service) (rate(traces_spanmetrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[5m]))
-                    / sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER"}[5m]))
+                    100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[5m])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[5m]))
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
@@ -89,33 +135,107 @@ alerting:
             condition: C
             for: 5m
             labels: { severity: ticket }
+            annotations:
+              summary: "Checkout p95 server latency above 1000 ms for 5 minutes"
             data:
               - refId: A
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
                   expr: >-
-                    histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service="checkout", span_kind="SPAN_KIND_SERVER"}[5m])))
+                    histogram_quantile(0.95, sum by (le) (rate(traces_span_metrics_duration_milliseconds_bucket{service_name="checkout", span_kind="SPAN_KIND_SERVER"}[5m])))
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
               - refId: C
                 datasourceUid: __expr__
-                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [1] } }] }
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [1000] } }] }
+      - orgId: 1
+        name: kubernetes
+        folder: Kubernetes
+        interval: 1m
+        rules:
+          - uid: container-waiting
+            title: Container stuck waiting (CrashLoop, config, image)
+            condition: C
+            for: 3m
+            noDataState: OK
+            labels: { severity: page }
+            annotations:
+              summary: "A container has been unable to run for 3 minutes (see pod and reason labels)"
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    max by (namespace, pod, container, reason) (kube_pod_container_status_waiting_reason{reason=~"CrashLoopBackOff|CreateContainerConfigError|CreateContainerError|ImagePullBackOff|ErrImagePull|InvalidImageName"})
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: rollout-stuck
+            title: Deployment rollout stuck
+            condition: C
+            for: 10m
+            noDataState: OK
+            labels: { severity: page }
+            annotations:
+              summary: "A Deployment has had more pods than desired for 10 minutes: the new version never became ready"
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    max by (namespace, deployment) (kube_deployment_status_replicas - kube_deployment_spec_replicas)
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
           - uid: pod-restarts
             title: Container restarting repeatedly
             condition: C
             for: 0s
+            noDataState: OK
             labels: { severity: ticket }
+            annotations:
+              summary: "More than 3 restarts in 10 minutes"
             data:
               - refId: A
                 datasourceUid: mimir
                 relativeTimeRange: { from: 900, to: 0 }
                 model:
-                  expr: sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[10m]))
+                  expr: >-
+                    sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[10m]))
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [3] } }] }
+          - uid: node-not-ready
+            title: Node not Ready
+            condition: C
+            for: 5m
+            noDataState: OK
+            labels: { severity: page }
+            annotations:
+              summary: "A node has reported NotReady for 5 minutes"
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    min by (node) (kube_node_status_condition{condition="Ready", status="true"})
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: lt, params: [1] } }] }
