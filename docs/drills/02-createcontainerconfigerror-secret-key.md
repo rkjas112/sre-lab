@@ -102,6 +102,6 @@ External Secrets owns that Secret and would overwrite the edit within a minute. 
 **Q: What error would an access problem show instead?**
 `forbidden` / `AccessDenied` (RBAC or IAM). `secret "X" not found` means the whole Secret is missing. `couldn't find key` means the Secret exists but the key doesn't.
 
-## Open question
+## Compared with drill 01
 
-Drill 01 used the same rolling-update defaults, yet customers did see 500s there. Why didn't the old product-catalog pod keep serving? (To investigate.)
+Same rollout settings, opposite outcome. Here the container never started, so it was never Ready and the old pod stayed. In drill 01 the container started for a second with no readiness probe, counted as Ready, and the old pod was killed. Details in [drill 01](01-crashloop-bad-config.md#why-customers-were-hit-solved-afterwards).

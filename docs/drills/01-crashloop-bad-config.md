@@ -117,7 +117,39 @@ Argo CD self-heal would put the bad value back from Git, and Git would still hol
 Revert adds a new commit that undoes any chosen commit; history is kept and a normal push works. Reset rewrites history and needs a force-push, which breaks everyone else on a shared branch.
 
 **Q: Could users have been protected even with the bad commit?**
-Yes. With 2+ replicas, a readiness probe and `maxUnavailable: 0`, the rollout stalls on the crashing new pod while the old ones keep serving. Here the service ran a single replica, so the outage was total.
+Yes, but not by `maxUnavailable: 0` alone; we already had that. See "Why customers were hit" below: the missing piece was a readiness probe (+ `minReadySeconds`).
 
 **Q: How would you find this faster next time?**
 An alert on restarts points at the pod immediately; Argo CD's history shows which sync changed it; the diff shows the line.
+
+## Why customers were hit (solved afterwards)
+
+Drill 02 used the same rollout settings (`maxUnavailable: 0`, `maxSurge: 1`) and had no outage. Why did this one?
+
+Found in the **EKS audit log** (CloudWatch Logs Insights on `/aws/eks/sre-lab/cluster`, filtered to `product-catalog` writes) plus kube-state-metrics history in Mimir:
+
+```text
+17:42:59  Argo CD patches the Deployment → deployment-controller creates ReplicaSet f9d899697
+17:43:00  scheduler binds the new pod
+17:43:04  new container starts → NO readiness probe → counted Ready at once → added to Service endpoints
+17:43:05  Deployment sees 1 new pod available → scales the old ReplicaSet to 0 → old pod killed
+17:43:0x  new container panics on port "8O88" → CrashLoopBackOff → zero working pods → 500s
+```
+
+**Root cause of the impact:** product-catalog has no readiness probe and no `minReadySeconds`, so "the container started" counted as "healthy" for the one second it took to replace the good pod. In drill 02 the container never started, so it was never Ready and the old pod stayed.
+
+**Fix:** a readiness probe (gRPC health check on the service port) plus `minReadySeconds: 10`, so a pod must stay Ready for 10 s before it counts as available.
+
+```bash
+# The audit-log query used (Logs Insights)
+fields @timestamp, verb, objectRef.resource, objectRef.name, user.username
+| filter objectRef.namespace = "otel-demo" and objectRef.name like /product-catalog/
+    and verb in ["create","update","patch","delete"]
+| sort @timestamp asc
+```
+
+**Q: You had maxUnavailable 0. Why was there still an outage?**
+Because "available" is only as good as the readiness signal. Without a probe, a pod is Ready the moment its container starts; this one crashed a second later, after the Deployment had already removed the old pod. Readiness probe + `minReadySeconds` close that gap.
+
+**Q: How did you prove the sequence?**
+EKS control-plane audit logs in CloudWatch: they record every API write with the caller (Argo CD, deployment-controller, scheduler, kubelet), to the millisecond.
