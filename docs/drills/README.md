@@ -7,7 +7,7 @@ Everything to revise the day before and the morning of the interview. Two kinds 
 
 Cross-questions are written by Claude (practice questions, not sourced from a real interview), unless marked otherwise.
 
-Question lists from outside, mapped to the lab: [question-map.md](question-map.md).
+Question lists from outside, mapped to the lab: [question-map.md](question-map.md). Theory answers for the gaps: [theory-answers.md](theory-answers.md). Full plan: [../plan.md](../plan.md).
 
 ## Part A: incidents (drills)
 
@@ -35,3 +35,4 @@ Full write-ups: [interview-stories.md](../interview-stories.md).
 | 11 | Mimir permission denied; StatefulSet wouldn't roll out the fix | Kubernetes, security context | Non-root needs writable volumes; a StatefulSet can wedge on a broken pod |
 | 12 | Grafana chart broke on an alert annotation | Helm, Grafana | Two template engines on one string: know which runs first |
 | 13 | Collector DaemonSet pod couldn't fit on a full node | Scheduling, Karpenter | Node agents need a PriorityClass; Karpenter can't help pinned pods |
+| 14 | Alerts existed but would never reach anyone | Observability | An alert you haven't seen fire is an assumption |

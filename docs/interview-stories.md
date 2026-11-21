@@ -73,3 +73,8 @@ the fix, and the takeaway. Practise each as a 2-minute STAR answer after the set
 - **What happened:** one collector pod was Pending: `Insufficient memory`. A DaemonSet pod is pinned to its node, so Karpenter can't help by adding a new node.
 - **Fix:** a `node-agent` PriorityClass. The scheduler preempted a lower-priority app pod, and Karpenter added a node for that evicted pod.
 - **Takeaway:** node agents need a priority class (or reserved headroom), or they're the first thing missing when nodes get busy.
+
+## 14. The alerts existed, but nobody would ever have been told
+- **What happened:** after drills 01 and 02 I checked whether alerting had warned us. It hadn't. The contact point was Grafana's placeholder (`example@email.com`, no SMTP), so no alert could leave Grafana. Two SLO rules were in NoData: they queried Tempo's `traces_spanmetrics_*` with label `service`, but the live series were the collector's `traces_span_metrics_*` with label `service_name`. And the restart rule could never catch drill 02, because a pod stuck in CreateContainerConfigError never restarts.
+- **Fix:** Block A of the plan (fix queries, add waiting-reason and stuck-rollout rules, route to a real channel, then re-run the drills to prove the alert beats the customer).
+- **Takeaway:** an alert you haven't seen fire is an assumption. Test alerts by breaking things, and alert on symptoms (rollout stuck, container waiting) as well as on restarts.
