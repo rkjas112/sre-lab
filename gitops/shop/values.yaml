@@ -45,7 +45,7 @@ components:
   checkout:
     imageOverride:
       repository: 969788249226.dkr.ecr.ap-southeast-2.amazonaws.com/sre-lab/checkout
-      tag: 4372bb8613fb8fd6649175a28ffcfabeb8b85221@sha256:6fb7ac1f6e96d3b763ff169bff56302ca0aa42894ff1f99d16aaaf75560d0a01
+      tag: 5e010fd5cececcefc64ba02dafe7418ff63d4220@sha256:c09957540dc94bcf7fd4ca84a8595ad840c379f2ab096890b83a79ea96539e67
 opentelemetry-collector:
   priorityClassName: node-agent
   config:
@@ -77,4 +77,4 @@ opentelemetry-collector:
         logs:
           exporters: [otlp_http/loki, debug]
         profiles:
-          exporters: [debug]   # profiling backend (firepit) is disabled
+          exporters: [debug] # profiling backend (firepit) is disabled
