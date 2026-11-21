@@ -46,7 +46,16 @@ Tempo writes incoming traces to a notebook on disk (the WAL), then packs them in
 
 ## Fix
 
-_In progress._ Plan: raise request to 2Gi and limit to 3Gi (request too, because the node is overcommitted), cut blocks smaller (`max_block_bytes` 100 MB, `max_block_duration` 5m), delete the stuck pod once so the StatefulSet picks up the new spec.
+1. `gitops/observability/values/tempo.yaml`: memory request 512Mi → 2Gi, limit 1536Mi → 3Gi (the request too, because the node was overcommitted); `ingester.max_block_bytes` 100 MB and `max_block_duration` 5m so blocks stay small. Rendered with `helm template` first.
+2. Commit + push; Argo CD updated the StatefulSet.
+3. `kubectl delete pod tempo-0` once (a StatefulSet won't replace a pod that never gets Ready).
+4. The 2Gi request didn't fit on any existing node, so **Karpenter added a node in about 80 s**; the pod followed its disk to the same AZ.
+
+**Verified:**
+```text
+completing block → block completed (4 s) → flushing block     tempo-0 1/1 Running, 0 restarts
+```
+One partial block from the crashed runs was unreadable and removed ("failed to replay block. removing."): a few minutes of traces lost, as expected.
 
 ## Production version
 
