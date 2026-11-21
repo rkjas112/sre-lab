@@ -76,5 +76,7 @@ the fix, and the takeaway. Practise each as a 2-minute STAR answer after the set
 
 ## 14. The alerts existed, but nobody would ever have been told
 - **What happened:** after drills 01 and 02 I checked whether alerting had warned us. It hadn't. The contact point was Grafana's placeholder (`example@email.com`, no SMTP), so no alert could leave Grafana. Two SLO rules were in NoData: they queried Tempo's `traces_spanmetrics_*` with label `service`, but the live series were the collector's `traces_span_metrics_*` with label `service_name`. And the restart rule could never catch drill 02, because a pod stuck in CreateContainerConfigError never restarts.
-- **Fix:** Block A of the plan (fix queries, add waiting-reason and stuck-rollout rules, route to a real channel, then re-run the drills to prove the alert beats the customer).
+- **Fix:** Gmail SMTP with an app password stored in Secrets Manager (created by hand, never in Git or Terraform state) → External Secrets → Grafana; contact point and routing provisioned from Git, recipient read from the Secret. SLO queries moved to the live metric names. New rules: container stuck waiting, rollout stuck (more pods than desired for 10 min), node not ready.
+- **Second gotcha:** the new container-waiting rule sat in Pending forever on a crashlooping pod: between restarts the container is briefly Running, the waiting series disappears and the `for` timer resets. Fixed with `max_over_time(...[5m])`.
+- **Proof:** within minutes the new rule caught a real, unnoticed incident (tempo-0 in CrashLoopBackOff) and the email arrived at 20:33.
 - **Takeaway:** an alert you haven't seen fire is an assumption. Test alerts by breaking things, and alert on symptoms (rollout stuck, container waiting) as well as on restarts.
