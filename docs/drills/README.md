@@ -13,7 +13,8 @@ Question lists from outside, mapped to the lab: [question-map.md](question-map.m
 
 | # | Incident | Area | Status |
 |---|---|---|---|
-| 01 | [Products missing: a service in CrashLoopBackOff](01-crashloop-bad-config.md) | Kubernetes troubleshooting | Guided ✅ · solo variant next |
+| 01 | [Products missing: a service in CrashLoopBackOff](01-crashloop-bad-config.md) | Kubernetes troubleshooting | Guided ✅ |
+| 02 | [Deploy stuck: CreateContainerConfigError, missing Secret key](02-createcontainerconfigerror-secret-key.md) | Kubernetes, secrets, rolling updates | Solo ✅ |
 
 ## Part B: build problems (setup learnings)
 
