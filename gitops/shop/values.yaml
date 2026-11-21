@@ -31,7 +31,7 @@ components:
     envOverrides:
       - name: DB_CONNECTION_STRING
         valueFrom:
-          secretKeyRef: {name: astronomy-db-credentials, key: accounting-dsn}
+          secretKeyRef: {name: astronomy-db-credentials, key: accounting_dsn}
   product-catalog:
     podAnnotations:
       reloader.stakater.com/auto: "true"
