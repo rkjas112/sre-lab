@@ -1,11 +1,10 @@
 # Astronomy Shop (OpenTelemetry demo). Its own Jaeger/Prometheus/Grafana/OpenSearch are off;
 # its collector sends traces to Tempo, metrics to Mimir and logs to Loki.
 
-jaeger: { enabled: false }
-prometheus: { enabled: false }
-grafana: { enabled: false }
-opensearch: { enabled: false }
-
+jaeger: {enabled: false}
+prometheus: {enabled: false}
+grafana: {enabled: false}
+opensearch: {enabled: false}
 components:
   # Postgres keeps its data on an EBS volume (PVC in gitops/shop/manifests). A Deployment with a ReadWriteOnce
   # volume is a deliberate weak spot: a rolling update or a move to another AZ gets stuck (drills 4-5).
@@ -15,7 +14,7 @@ components:
     env:
       - name: POSTGRES_PASSWORD
         valueFrom:
-          secretKeyRef: { name: astronomy-db-credentials, key: superuser_password }
+          secretKeyRef: {name: astronomy-db-credentials, key: superuser_password}
     additionalVolumeMounts:
       - name: data
         mountPath: /var/lib/postgresql
@@ -24,8 +23,7 @@ components:
         persistentVolumeClaim:
           claimName: astronomy-db-data
     resources:
-      limits: { memory: 256Mi }
-
+      limits: {memory: 256Mi}
   # Connection strings come from Secrets Manager via External Secrets; Reloader restarts on change.
   accounting:
     podAnnotations:
@@ -33,16 +31,21 @@ components:
     envOverrides:
       - name: DB_CONNECTION_STRING
         valueFrom:
-          secretKeyRef: { name: astronomy-db-credentials, key: accounting_dsn }
-
+          secretKeyRef: {name: astronomy-db-credentials, key: accounting_dsn}
   product-catalog:
     podAnnotations:
       reloader.stakater.com/auto: "true"
     envOverrides:
       - name: DB_CONNECTION_STRING
         valueFrom:
-          secretKeyRef: { name: astronomy-db-credentials, key: catalog_dsn }
-
+          secretKeyRef: {name: astronomy-db-credentials, key: catalog_dsn}
+    imageOverride:
+      repository: 969788249226.dkr.ecr.ap-southeast-2.amazonaws.com/sre-lab/product-catalog
+      tag: 4372bb8613fb8fd6649175a28ffcfabeb8b85221@sha256:6b8853be990382c6c8c39bbb5f35e15d306cb87a7c42f7a155c59370437c3071
+  checkout:
+    imageOverride:
+      repository: 969788249226.dkr.ecr.ap-southeast-2.amazonaws.com/sre-lab/checkout
+      tag: 4372bb8613fb8fd6649175a28ffcfabeb8b85221@sha256:6fb7ac1f6e96d3b763ff169bff56302ca0aa42894ff1f99d16aaaf75560d0a01
 opentelemetry-collector:
   config:
     exporters:
@@ -52,16 +55,16 @@ opentelemetry-collector:
       otlp_grpc/firepit: null
       otlp_grpc/tempo:
         endpoint: tempo.observability:4317
-        tls: { insecure: true }
-        sending_queue: { batch: {} }
+        tls: {insecure: true}
+        sending_queue: {batch: {}}
       otlp_http/mimir:
         endpoint: http://mimir.observability:9009/otlp
-        tls: { insecure: true }
-        sending_queue: { batch: {} }
+        tls: {insecure: true}
+        sending_queue: {batch: {}}
       otlp_http/loki:
         endpoint: http://loki.observability:3100/otlp
-        tls: { insecure: true }
-        sending_queue: { batch: {} }
+        tls: {insecure: true}
+        sending_queue: {batch: {}}
     service:
       pipelines:
         traces:
