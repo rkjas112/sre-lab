@@ -70,3 +70,29 @@ Pasted by Rohit on 2026-11-21 from a social post; the original author and compan
 | 20 | Prod down: debug step by step | ✅ | [triage-guide.md](../triage-guide.md); drills 01, 02 |
 
 **New gaps from source 2:** #6 control-plane architecture, #8 `kubectl apply` internals, #18 pod-to-pod auth (mTLS).
+
+## Source 3: TechOps Examples "Kubernetes use cases" posts (LinkedIn)
+
+Topic lists from a newsletter author's posts (not interview questions), shared by Rohit on 2026-11-21. Used as a Kubernetes coverage checklist.
+
+| Topic | Status | Where in the lab |
+|---|---|---|
+| Liveness probes | 🟡 | Drill 01 follow-up (readiness + liveness on product-catalog); B2 |
+| Autoscaling: HPA, cluster autoscaler | 🟡 | Karpenter (our cluster autoscaler) proven at setup; B4 (HPA), drill 16 (NodePool limit) |
+| What breaks first in multi-cluster GitOps | 🟡 | Single cluster today; D2 whiteboard (app-of-apps per cluster, ApplicationSets) |
+| Deployments and Services | ✅ | Drills 01, 02 (ReplicaSets, rollout maths, endpoints) |
+| OOMKilled | 🟡 | B1 |
+| ImagePullBackOff | 🟡 | B8, D-4 (NAT blackhole); alert `container-waiting` covers it |
+| Protecting with namespaces (RBAC, quotas, NetworkPolicy) | ❌ | Add: ResourceQuota + LimitRange drill; I5 (RBAC); B7 (NetworkPolicy) |
+| Air-gapped clusters | ❌ | Whiteboard only: VPC endpoints for ECR/S3/STS, ECR pull-through cache, no NAT (ties to D7) |
+| Resource quotas | ❌ | Same as namespaces row |
+| How a pod is deleted (SIGTERM → grace period → SIGKILL) | 🟡 | C2 (preStop, terminationGracePeriodSeconds, 502s during deploy); theory E3 (PID 1 signals) |
+| Node NotReady | 🟡 | Drill 11; alert `node-not-ready` |
+| Node DiskPressure | ❌ | Add: fill a node's disk, watch eviction (pairs with E4 Linux disk) |
+| Kubernetes architecture | ✅ | theory-answers E1 |
+| Unhealthy DaemonSets | ✅ | Story 13 (collector agent couldn't fit; PriorityClass) |
+| CreateContainerError / RunContainerError | 🟡 | B8 (bad entrypoint) |
+| CreateContainerConfigError | ✅ | **Drill 02** |
+| pod.yaml structure | ✅ | Every drill's `describe` reading |
+
+**New gaps from source 3:** ResourceQuota/LimitRange, node DiskPressure, air-gapped design.
