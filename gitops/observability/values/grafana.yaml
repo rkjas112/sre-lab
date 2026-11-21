@@ -81,6 +81,8 @@ dashboards:
 # Alerting, all provisioned from Git: rules, where alerts go, and how they're grouped.
 # SLO rules use the collector's span metrics (traces_span_metrics_*, label service_name).
 # Kubernetes rules use kube-state-metrics; noDataState OK because "no matching series" means healthy.
+# container-waiting uses max_over_time(5m): a crashlooping container is briefly "Running" between restarts,
+# which would otherwise reset the alert's "for" timer forever (it would sit in Pending and never fire).
 alerting:
   contactpoints.yaml:
     apiVersion: 1
@@ -169,7 +171,7 @@ alerting:
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
                   expr: >-
-                    max by (namespace, pod, container, reason) (kube_pod_container_status_waiting_reason{reason=~"CrashLoopBackOff|CreateContainerConfigError|CreateContainerError|ImagePullBackOff|ErrImagePull|InvalidImageName"})
+                    max by (namespace, pod, container) (max_over_time(kube_pod_container_status_waiting_reason{reason=~"CrashLoopBackOff|CreateContainerConfigError|CreateContainerError|ImagePullBackOff|ErrImagePull|InvalidImageName"}[5m]))
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
