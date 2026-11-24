@@ -20,6 +20,33 @@ resource "aws_s3_bucket_public_access_block" "lgtm" {
   restrict_public_buckets = true
 }
 
+# Encryption in transit is mandatory: any request over plain HTTP is denied, even with valid credentials.
+data "aws_iam_policy_document" "lgtm_tls_only" {
+  for_each = aws_s3_bucket.lgtm
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [each.value.arn, "${each.value.arn}/*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "lgtm" {
+  for_each   = aws_s3_bucket.lgtm
+  bucket     = each.value.id
+  policy     = data.aws_iam_policy_document.lgtm_tls_only[each.key].json
+  depends_on = [aws_s3_bucket_public_access_block.lgtm]
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "lgtm" {
   for_each = aws_s3_bucket.lgtm
   bucket   = each.value.id
@@ -72,6 +99,10 @@ data "aws_secretsmanager_secret" "grafana_smtp" {
   name = "sre-lab/grafana-smtp"
 }
 
+data "aws_secretsmanager_secret" "grafana_admin" {
+  name = "sre-lab/grafana-admin"
+}
+
 module "eso_pod_identity" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "2.11.0"
@@ -81,6 +112,7 @@ module "eso_pod_identity" {
   external_secrets_secrets_manager_arns = [
     data.aws_secretsmanager_secret.postgres.arn,
     data.aws_secretsmanager_secret.grafana_smtp.arn,
+    data.aws_secretsmanager_secret.grafana_admin.arn,
   ]
   external_secrets_create_permission = false
 

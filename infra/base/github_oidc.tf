@@ -57,3 +57,53 @@ resource "aws_iam_role_policy" "gha_ecr_push" {
   role   = aws_iam_role.gha_ecr_push.id
   policy = data.aws_iam_policy_document.gha_ecr_push.json
 }
+
+# Terraform plan on pull requests: a second role, read-only, trusted only for pull_request events of this repo.
+# A PR can show its plan but can never change anything; apply stays a reviewed, human step.
+# Risk to know: a plan runs the PR's code (providers, data sources) with this role, so it must stay read-only
+# and same-repo only (GitHub gives fork PRs no OIDC token).
+data "aws_iam_policy_document" "gha_plan_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_oidc_subject_prefix}:pull_request"]
+    }
+  }
+}
+
+resource "aws_iam_role" "gha_tf_plan" {
+  name                 = "sre-lab-gha-tf-plan"
+  assume_role_policy   = data.aws_iam_policy_document.gha_plan_trust.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "gha_tf_plan_readonly" {
+  role       = aws_iam_role.gha_tf_plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+# ReadOnlyAccess can't read secret values, but refreshing the secret versions this root manages needs it.
+# Scoped to exactly those secrets. (Production: keep secret values out of Terraform entirely.)
+resource "aws_iam_role_policy" "gha_tf_plan_secret" {
+  name = "read-managed-secrets"
+  role = aws_iam_role.gha_tf_plan.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = [aws_secretsmanager_secret.argocd_repo_key.arn, aws_secretsmanager_secret.postgres.arn, aws_secretsmanager_secret.grafana_admin.arn]
+    }]
+  })
+}

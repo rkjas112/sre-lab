@@ -19,6 +19,12 @@ grafana.ini:
 # External Secrets copies it into the Secret below; nothing secret is in Git, and the addresses aren't either.
 smtp:
   existingSecret: grafana-smtp       # keys: user, password (chart defaults)
+# Admin login from Secrets Manager (sre-lab/grafana-admin) via External Secrets: stable across re-renders,
+# rotatable in one place. Production: SSO (OIDC) for people, this account only for break-glass.
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
 envValueFrom:
   GF_SMTP_FROM_ADDRESS: { secretKeyRef: { name: grafana-smtp, key: user } }
   ALERT_EMAIL_TO:       { secretKeyRef: { name: grafana-smtp, key: to } }
@@ -34,6 +40,15 @@ extraObjects:
       target: { name: grafana-smtp }
       dataFrom:
         - extract: { key: sre-lab/grafana-smtp }
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata: { name: grafana-admin, namespace: observability }
+    spec:
+      refreshInterval: 1h
+      secretStoreRef: { kind: ClusterSecretStore, name: aws-secrets-manager }
+      target: { name: grafana-admin }
+      dataFrom:
+        - extract: { key: sre-lab/grafana-admin }
 datasources:
   datasources.yaml:
     apiVersion: 1

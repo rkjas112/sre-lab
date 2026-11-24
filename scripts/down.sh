@@ -12,7 +12,7 @@ if k get nodes >/dev/null 2>&1; then
   k -n argocd scale statefulset argocd-application-controller --replicas=0 2>/dev/null || true
 
   echo "2/5 Delete app namespaces (pods, PVCs -> EBS volumes, TargetGroupBindings)"
-  for ns in otel-demo observability external-secrets; do
+  for ns in otel-demo observability telemetry-agents external-secrets; do
     k delete namespace "$ns" --ignore-not-found --wait=true --timeout=10m || true
   done
 
@@ -35,7 +35,20 @@ left=$(aws ec2 describe-instances --profile lab --region ap-southeast-2 \
 if [ -n "$left" ]; then echo "   ERROR: Karpenter instances still exist: $left"; exit 1; fi
 
 echo "5/5 terraform destroy"
-make -C "$(dirname "$0")/.." destroy-tf
+if ! make -C "$(dirname "$0")/.." destroy-tf; then
+  # CloudFront deletes its VPC-origin security group only some minutes after the VPC origin is gone; until then
+  # it blocks the VPC delete. Wait for it (or remove it once nothing uses it) and destroy again.
+  vpc=$(aws ec2 describe-vpcs --profile lab --region ap-southeast-2 --filters Name=tag:Name,Values=sre-lab \
+    --query 'Vpcs[0].VpcId' --output text)
+  sg=$(aws ec2 describe-security-groups --profile lab --region ap-southeast-2 \
+    --filters Name=vpc-id,Values="$vpc" Name=group-name,Values=CloudFront-VPCOrigins-Service-SG \
+    --query 'SecurityGroups[0].GroupId' --output text 2>/dev/null || true)
+  if [ -n "$sg" ] && [ "$sg" != "None" ]; then
+    echo "   removing leftover CloudFront VPC-origin security group $sg"
+    aws ec2 delete-security-group --profile lab --region ap-southeast-2 --group-id "$sg" || true
+  fi
+  make -C "$(dirname "$0")/.." destroy-tf
+fi
 
 echo "Leftover check: unattached EBS volumes tagged for this cluster"
 aws ec2 describe-volumes --profile lab --region ap-southeast-2 \

@@ -45,3 +45,24 @@ resource "aws_secretsmanager_secret_version" "postgres" {
     app_password       = random_password.postgres_app.result
   })
 }
+
+# Grafana admin login, synced into the cluster by External Secrets. Without it the Grafana chart generates a
+# new random password on every Argo CD render (Argo renders without Helm's lookup), so the login kept changing.
+resource "random_password" "grafana_admin" {
+  length  = 32
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "grafana_admin" {
+  name                    = "sre-lab/grafana-admin"
+  description             = "Grafana admin login (synced by External Secrets)"
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "grafana_admin" {
+  secret_id = aws_secretsmanager_secret.grafana_admin.id
+  secret_string = jsonencode({
+    admin-user     = "admin"
+    admin-password = random_password.grafana_admin.result
+  })
+}

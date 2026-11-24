@@ -1,31 +1,45 @@
-# Production-style edge:  viewer --HTTPS--> CloudFront + WAF --HTTP + secret header--> ALB --> Envoy pods
-# Only CloudFront can reach the ALB: the security group admits only CloudFront's origin-facing IP ranges,
-# and the listener answers 403 unless CloudFront's secret header is present.
-# Trade-off (no domain): no public certificate for the ALB, so the CloudFront->ALB hop is HTTP over AWS's network.
-
-data "aws_ec2_managed_prefix_list" "cloudfront" {
-  name = "com.amazonaws.global.cloudfront.origin-facing"
-}
-
+# Production-style edge:  viewer --HTTPS--> CloudFront + WAF --(VPC origin, private)--> internal ALB --> Envoy pods
+# The ALB is internal: it has no public IP and no route from the internet. CloudFront reaches it through a
+# CloudFront VPC origin (CloudFront-managed ENIs inside our private subnets), so WAF can't be bypassed.
+# The ALB security group admits only CloudFront's VPC-origin security group; the listener still answers 403
+# without CloudFront's secret header (defence in depth).
+# Trade-off (no domain): no public certificate, so the CloudFront->ALB hop is HTTP, but now entirely inside the VPC.
+# Production: ACM certificate on the ALB and HTTPS on that hop too.
 resource "random_password" "origin_secret" {
   length  = 40
   special = false
 }
 
 resource "aws_security_group" "alb" {
-  name        = "${var.name}-alb"
-  description = "Public ALB, reachable only from CloudFront"
+  name_prefix = "${var.name}-alb-"
+  description = "Internal ALB, reachable only from CloudFront VPC origins"
   vpc_id      = module.vpc.vpc_id
   tags        = { Name = "${var.name}-alb" }
+
+  # Other groups' rules reference this one, so a replacement must create the new group and repoint those
+  # rules before deleting the old group (the default order fails with DependencyViolation).
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# CloudFront creates this security group in our VPC for its VPC-origin ENIs; only it may reach the ALB.
+data "aws_security_group" "cloudfront_vpc_origins" {
+  vpc_id = module.vpc.vpc_id
+  filter {
+    name   = "group-name"
+    values = ["CloudFront-VPCOrigins-Service-SG"]
+  }
+  depends_on = [aws_cloudfront_vpc_origin.alb]
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
-  security_group_id = aws_security_group.alb.id
-  description       = "HTTP from CloudFront origin-facing servers only"
-  prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront.id
-  ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
+  security_group_id            = aws_security_group.alb.id
+  description                  = "HTTP from CloudFront VPC origin ENIs only"
+  referenced_security_group_id = data.aws_security_group.cloudfront_vpc_origins.id
+  ip_protocol                  = "tcp"
+  from_port                    = 80
+  to_port                      = 80
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_pods" {
@@ -49,11 +63,32 @@ resource "aws_vpc_security_group_ingress_rule" "pods_from_alb" {
 resource "aws_lb" "public" {
   name                       = var.name
   load_balancer_type         = "application"
-  internal                   = false
-  subnets                    = module.vpc.public_subnets
+  internal                   = true
+  subnets                    = module.vpc.private_subnets
   security_groups            = [aws_security_group.alb.id]
   drop_invalid_header_fields = true
   idle_timeout               = 60
+
+  access_logs {
+    bucket  = aws_s3_bucket.logs.id
+    prefix  = "alb"
+    enabled = true
+  }
+  depends_on = [aws_s3_bucket_policy.logs]
+}
+
+resource "aws_cloudfront_vpc_origin" "alb" {
+  vpc_origin_endpoint_config {
+    name                   = "${var.name}-alb"
+    arn                    = aws_lb.public.arn
+    http_port              = 80
+    https_port             = 443
+    origin_protocol_policy = "http-only"
+    origin_ssl_protocols {
+      items    = ["TLSv1.2"]
+      quantity = 1
+    }
+  }
 }
 
 # Pods are registered by the Load Balancer Controller through a TargetGroupBinding (gitops/shop).
@@ -130,12 +165,9 @@ resource "aws_cloudfront_distribution" "shop" {
     origin_id   = "alb"
     domain_name = aws_lb.public.dns_name
 
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "http-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
-      origin_read_timeout    = 30
+    vpc_origin_config {
+      vpc_origin_id       = aws_cloudfront_vpc_origin.alb.id
+      origin_read_timeout = 30
     }
 
     custom_header {

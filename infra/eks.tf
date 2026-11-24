@@ -18,13 +18,32 @@ module "eks" {
   enabled_log_types                      = ["audit", "authenticator"]
   cloudwatch_log_group_retention_in_days = 7
 
-  # Whoever runs apply (the lab role) gets cluster-admin through an access entry.
+  # Access only through EKS access entries (IAM -> Kubernetes permissions managed in the EKS API, audited in
+  # CloudTrail). The legacy aws-auth ConfigMap path is off.
+  authentication_mode = "API"
+
+  # Whoever runs apply (the lab role) gets cluster-admin through an explicit access entry the module creates.
+  # Production: no human admin by default; admins assume a break-glass role, everyone else gets scoped entries.
   enable_cluster_creator_admin_permissions = true
+
+  access_entries = {
+    # On-call persona: read-only across the cluster, and no Secrets (AmazonEKSViewPolicy excludes them).
+    oncall = {
+      principal_arn = aws_iam_role.oncall.arn
+      policy_associations = {
+        view = {
+          policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+          access_scope = { type = "cluster" }
+        }
+      }
+    }
+  }
 
   addons = {
     vpc-cni = {
       before_compute = true # must be configured before nodes join, or they start without prefix delegation
       configuration_values = jsonencode({
+        enableNetworkPolicy = "true" # the network policy agent enforces NetworkPolicy objects with eBPF
         env = {
           ENABLE_PREFIX_DELEGATION = "true" # each ENI slot holds a /28 (16 IPs), so a t3.medium fits 110 pods instead of 17
           WARM_PREFIX_TARGET       = "1"
@@ -87,7 +106,7 @@ module "eks" {
       }
 
       # Only system pods (CoreDNS, Karpenter, LB Controller, Argo CD) tolerate this.
-      # Shop and observability pods go to Karpenter's Spot nodes.
+      # Shop and observability pods go to Karpenter's nodes.
       taints = {
         critical = {
           key    = "CriticalAddonsOnly"
@@ -102,4 +121,31 @@ module "eks" {
   node_security_group_tags = {
     "karpenter.sh/discovery" = var.name
   }
+}
+
+# On-call persona for the RBAC drills (I5): anyone in this account allowed to assume it gets read-only
+# Kubernetes access. Production: assumed through IAM Identity Center (SSO) permission sets, not account trust.
+data "aws_caller_identity" "current" {}
+
+resource "aws_iam_role" "oncall" {
+  name = "${var.name}-oncall-readonly"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+  max_session_duration = 3600
+}
+
+# Enough IAM to call EKS (get-token needs no permission; describe-cluster does). Nothing else.
+resource "aws_iam_role_policy" "oncall" {
+  name = "eks-describe"
+  role = aws_iam_role.oncall.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = ["eks:DescribeCluster", "eks:ListClusters"], Resource = "*" }]
+  })
 }

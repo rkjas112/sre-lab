@@ -1,6 +1,9 @@
 # Build -> scan -> push -> deploy-by-Git for the services we own.
 # AWS access is via OIDC (role trusted only for this repo's main branch); no AWS keys in GitHub.
 # Deploy = commit the new image digest into gitops/shop/values.yaml; Argo CD does the rest.
+# Supply chain: every action pinned to a commit SHA (a moved tag can't inject code); images get an SBOM and
+# SLSA provenance attestation, are signed keylessly with cosign (Sigstore, using this job's OIDC identity),
+# and the deploy job verifies the signature was made by this workflow on main before it deploys the digest.
 name: build
 
 on:
@@ -9,9 +12,7 @@ on:
     paths: ["src/checkout/**", "src/product-catalog/**"]
   workflow_dispatch:
 
-permissions:
-  contents: write     # to commit the image bump
-  id-token: write     # to get the OIDC token for AWS
+permissions: {}      # nothing by default; each job asks only for what it needs
 
 concurrency:
   group: build-${{ github.ref }}
@@ -23,10 +24,11 @@ env:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions: { contents: read }
     outputs:
       services: ${{ steps.pick.outputs.services }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 2 }
       - id: pick
         run: |
@@ -40,6 +42,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.services != '[]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # OIDC token: AWS (ECR push) and Sigstore (keyless signing)
     strategy:
       fail-fast: false
       matrix:
@@ -48,20 +53,20 @@ jobs:
       checkout: ${{ steps.out.outputs.checkout }}
       product-catalog: ${{ steps.out.outputs.product-catalog }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ secrets.AWS_GHA_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build (load locally for scanning)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: src/${{ matrix.service }}/Dockerfile
@@ -72,7 +77,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
       - name: Scan image (fail on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: local/${{ matrix.service }}:${{ github.sha }}
           severity: CRITICAL
@@ -81,15 +86,23 @@ jobs:
 
       - name: Push
         id: push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: src/${{ matrix.service }}/Dockerfile
           platforms: linux/amd64
           push: true
-          provenance: false
+          provenance: mode=max   # SLSA provenance attestation: what source, workflow and inputs built this image
+          sbom: true             # SBOM attestation: every package inside the image
           tags: ${{ steps.ecr.outputs.registry }}/sre-lab/${{ matrix.service }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Sign (keyless, identity = this workflow on main)
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/sre-lab/${{ matrix.service }}@${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$IMAGE"
 
       - id: out
         run: echo "${{ matrix.service }}=${{ steps.ecr.outputs.registry }}/sre-lab/${{ matrix.service }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
@@ -97,8 +110,32 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # commit the image bump
+      id-token: write   # AWS, to read the signatures from ECR
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_GHA_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Verify signatures before deploying
+        env:
+          CHECKOUT: ${{ needs.build.outputs.checkout }}
+          CATALOG: ${{ needs.build.outputs.product-catalog }}
+        run: |
+          for img in $CHECKOUT $CATALOG; do
+            cosign verify "$img" \
+              --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/build.yaml@refs/heads/main" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            echo "verified: $img"
+          done
       - name: Bump image digests in gitops
         env:
           CHECKOUT: ${{ needs.build.outputs.checkout }}

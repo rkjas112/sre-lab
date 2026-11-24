@@ -146,7 +146,7 @@ alloy:
       prometheus.relabel "cadvisor" {
         rule {
           source_labels = ["__name__"]
-          regex         = "container_(cpu_usage_seconds_total|memory_working_set_bytes|memory_rss|oom_events_total|network_(receive|transmit)_bytes_total|fs_(reads|writes)_bytes_total|cpu_cfs_(throttled_)?periods_total)|machine_.*"
+          regex         = "up|container_(cpu_usage_seconds_total|memory_working_set_bytes|memory_rss|oom_events_total|network_(receive|transmit)_bytes_total|fs_(reads|writes)_bytes_total|cpu_cfs_(throttled_)?periods_total)|machine_.*"
           action        = "keep"
         }
         forward_to = [prometheus.remote_write.mimir.receiver]

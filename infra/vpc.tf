@@ -18,7 +18,7 @@ module "vpc" {
   enable_dns_support   = true
 
   public_subnet_tags = {
-    "kubernetes.io/role/elb" = "1" # Load Balancer Controller puts internet-facing ALBs here
+    "kubernetes.io/role/elb" = "1" # public subnets: NAT gateway only (the ALB is internal)
   }
 
   private_subnet_tags = {

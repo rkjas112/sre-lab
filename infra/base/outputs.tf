@@ -18,3 +18,7 @@ output "postgres_secret_arn" {
 output "argocd_repo_key_secret_arn" {
   value = aws_secretsmanager_secret.argocd_repo_key.arn
 }
+
+output "gha_tf_plan_role_arn" {
+  value = aws_iam_role.gha_tf_plan.arn
+}

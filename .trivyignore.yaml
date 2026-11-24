@@ -7,13 +7,6 @@ misconfigurations:
       private endpoint. Production: private endpoint only, reached through SSM, VPN or a bastion.
     expired_at: 2027-01-31
 
-  - id: AWS-0053
-    statement: >-
-      The ALB must be internet-facing because CloudFront (non-VPC origin) connects to it. Its security group admits only
-      the CloudFront origin-facing prefix list, and the listener returns 403 without CloudFront's secret header.
-      Production: CloudFront VPC origin with an internal ALB.
-    expired_at: 2027-01-31
-
   - id: AWS-0054
     statement: >-
       No owned domain, so no publicly trusted certificate for the ALB, and CloudFront rejects self-signed origin
