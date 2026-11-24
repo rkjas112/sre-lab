@@ -49,9 +49,9 @@ metadata:
   name: pod-supply-chain-and-limits
 spec:
   policyName: pod-supply-chain-and-limits
-  # Rolled out the production way: Warn + Audit first (nothing is blocked; violations show in kubectl output
-  # and the audit log), then Deny once the cluster is clean.
-  validationActions: [Warn, Audit]
+  # Rolled out the production way: Warn + Audit first (nothing blocked; violations shown in kubectl output
+  # and the audit log). The cluster scanned clean (0 violations) on 2026-11-24, so it now denies.
+  validationActions: [Deny, Audit]
   matchResources:
     namespaceSelector:
       matchExpressions:
