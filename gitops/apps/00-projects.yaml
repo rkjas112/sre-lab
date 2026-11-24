@@ -1,0 +1,76 @@
+# Argo CD AppProjects: each team's apps can deploy only from its own sources, only into its own namespaces,
+# and only the cluster-scoped kinds it needs. A typo or a compromised chart in the shop can't, for example,
+# create a ClusterRoleBinding to cluster-admin in kube-system, or a NetworkPolicy that opens the shop up.
+# Sync wave -100: projects exist before any Application that uses them.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "-100" }
+spec:
+  description: Cluster platform (namespaces, policies, storage, Karpenter config, secrets, reloader)
+  sourceRepos:
+    - git@github.com:rkjas112/sre-lab.git
+    - https://charts.external-secrets.io
+    - https://stakater.github.io/stakater-charts
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: "*" }   # NetworkPolicies live in every namespace
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+    - { group: storage.k8s.io, kind: StorageClass }
+    - { group: scheduling.k8s.io, kind: PriorityClass }
+    - { group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicy }
+    - { group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicyBinding }
+    - { group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration }
+    - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+    - { group: karpenter.sh, kind: NodePool }
+    - { group: karpenter.k8s.aws, kind: EC2NodeClass }
+    - { group: external-secrets.io, kind: ClusterSecretStore }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: observability
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "-100" }
+spec:
+  description: LGTM stack and the node agents
+  sourceRepos:
+    - git@github.com:rkjas112/sre-lab.git
+    - https://grafana.github.io/helm-charts
+    - https://prometheus-community.github.io/helm-charts
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: observability }
+    - { server: https://kubernetes.default.svc, namespace: telemetry-agents }
+  clusterResourceWhitelist:
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+  namespaceResourceBlacklist:
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: shop
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "-100" }
+spec:
+  description: Astronomy Shop (and its collector, which runs in the agents namespace)
+  sourceRepos:
+    - git@github.com:rkjas112/sre-lab.git
+    - https://open-telemetry.github.io/opentelemetry-helm-charts
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: otel-demo }
+    - { server: https://kubernetes.default.svc, namespace: telemetry-agents }
+  clusterResourceWhitelist:
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }          # the collector's read-only k8s metadata
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+  namespaceResourceBlacklist:
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }

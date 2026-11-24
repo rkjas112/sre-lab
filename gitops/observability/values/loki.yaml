@@ -3,7 +3,13 @@ deploymentMode: SingleBinary
 serviceAccount:
   name: loki
 loki:
-  auth_enabled: false
+  podSecurityContext:
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    runAsNonRoot: true
+    seccompProfile: { type: RuntimeDefault }
+  auth_enabled: true                  # multi-tenant: every push and query carries X-Scope-OrgID
   commonConfig:
     replication_factor: 1
   schemaConfig:
@@ -43,3 +49,7 @@ resultsCache: { enabled: false }
 lokiCanary: { enabled: false }
 test: { enabled: false }
 minio: { enabled: false }
+sidecar:
+  resources:                          # the rules sidecar: every container gets a memory limit (admission policy)
+    requests: { cpu: 5m, memory: 32Mi }
+    limits: { memory: 128Mi }

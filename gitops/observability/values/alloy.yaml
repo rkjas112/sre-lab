@@ -1,19 +1,45 @@
-# One Alloy pod collects Kubernetes signals the demo's own OTel collector doesn't:
-# pod logs (via the API, no hostPath), cAdvisor and kubelet metrics, kube-state-metrics.
+# Alloy as a node agent (DaemonSet), the standard production pattern:
+#   - logs: tails /var/log/pods on its own node (read-only hostPath), so nothing goes through the API server
+#     and collection scales with the node count;
+#   - metrics: scrapes its own node's kubelet and cAdvisor directly on :10250;
+#   - pod-level scrapes (kube-state-metrics, the LGTM components' own /metrics) are kept only by the agent
+#     on the same node as the target, so each series is collected exactly once.
+# It runs in its own namespace (telemetry-agents), the only one labelled Pod Security "privileged",
+# because hostPath is needed. Every write carries the tenant header (X-Scope-OrgID).
 controller:
-  type: deployment
-  replicas: 1
+  type: daemonset
+  priorityClassName: node-agent          # must fit on every node, even a full one (preempts app pods)
+  tolerations:
+    - operator: Exists                   # system nodes too: their pods' logs matter most in an incident
 alloy:
+  mounts:
+    varlog: true                         # /var/log from the host, read-only
+  storagePath: /tmp/alloy
+  extraEnv:
+    - name: NODE_NAME
+      valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+  securityContext:
+    # Reading other containers' log files needs root, but nothing else: no privilege escalation,
+    # no capabilities, read-only root filesystem.
+    runAsUser: 0
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL], add: [DAC_READ_SEARCH] }
+    seccompProfile: { type: RuntimeDefault }
   resources:
-    requests: { cpu: 50m, memory: 256Mi }
-    limits: { memory: 768Mi }
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
   configMap:
     content: |
-      // ---------- Logs: every pod's stdout/stderr -> Loki ----------
+      // ---------- Logs: this node's pod log files -> Loki ----------
       discovery.kubernetes "pods" {
         role = "pod"
+        selectors {
+          role  = "pod"
+          field = "spec.nodeName=" + sys.env("NODE_NAME")
+        }
       }
-      discovery.relabel "pods" {
+      discovery.relabel "pod_logs" {
         targets = discovery.kubernetes.pods.targets
         rule {
           source_labels = ["__meta_kubernetes_namespace"]
@@ -35,54 +61,69 @@ alloy:
           source_labels = ["__meta_kubernetes_pod_node_name"]
           target_label  = "node"
         }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+          separator     = "/"
+          replacement   = "/var/log/pods/*$1/*.log"
+          target_label  = "__path__"
+        }
       }
-      loki.source.kubernetes "pods" {
-        targets    = discovery.relabel.pods.output
+      local.file_match "pod_logs" {
+        path_targets = discovery.relabel.pod_logs.output
+      }
+      loki.source.file "pod_logs" {
+        targets       = local.file_match.pod_logs.targets
+        tail_from_end = true                 // a new agent doesn't replay old files as duplicates
+        forward_to    = [loki.process.pod_logs.receiver]
+      }
+      loki.process "pod_logs" {
+        stage.cri {}                         // containerd log format: timestamp, stream, flags
+        // Scrub obvious secrets before they are stored (defence in depth; apps must not log them).
+        stage.replace {
+          expression = "(?i)(password|passwd|secret|token|authorization)[\"']?\\s*[:=]\\s*[\"']?([^\\s\"',]+)"
+          replace    = "<redacted>"
+        }
         forward_to = [loki.write.default.receiver]
       }
       loki.write "default" {
         endpoint {
-          url = "http://loki.observability:3100/loki/api/v1/push"
+          url       = "http://loki.observability:3100/loki/api/v1/push"
+          tenant_id = "sre-lab"
         }
       }
 
-      // ---------- Metrics: kubelet + cAdvisor through the API server proxy ----------
-      discovery.kubernetes "nodes" {
+      // ---------- Metrics: this node's kubelet and cAdvisor, direct on :10250 ----------
+      discovery.kubernetes "node" {
         role = "node"
+        selectors {
+          role  = "node"
+          field = "metadata.name=" + sys.env("NODE_NAME")
+        }
+      }
+      discovery.relabel "node" {
+        targets = discovery.kubernetes.node.targets
+        rule {
+          source_labels = ["__meta_kubernetes_node_name"]
+          target_label  = "node"
+        }
       }
       discovery.relabel "cadvisor" {
-        targets = discovery.kubernetes.nodes.targets
+        targets = discovery.relabel.node.output
         rule {
-          replacement  = "kubernetes.default.svc:443"
-          target_label = "__address__"
-        }
-        rule {
-          source_labels = ["__meta_kubernetes_node_name"]
-          regex         = "(.+)"
-          replacement   = "/api/v1/nodes/$1/proxy/metrics/cadvisor"
-          target_label  = "__metrics_path__"
-        }
-        rule {
-          source_labels = ["__meta_kubernetes_node_name"]
-          target_label  = "node"
+          replacement  = "/metrics/cadvisor"
+          target_label = "__metrics_path__"
         }
       }
-      discovery.relabel "kubelet" {
-        targets = discovery.kubernetes.nodes.targets
-        rule {
-          replacement  = "kubernetes.default.svc:443"
-          target_label = "__address__"
-        }
-        rule {
-          source_labels = ["__meta_kubernetes_node_name"]
-          regex         = "(.+)"
-          replacement   = "/api/v1/nodes/$1/proxy/metrics"
-          target_label  = "__metrics_path__"
-        }
-        rule {
-          source_labels = ["__meta_kubernetes_node_name"]
-          target_label  = "node"
-        }
+      prometheus.scrape "kubelet" {
+        job_name          = "kubelet"
+        targets           = discovery.relabel.node.output
+        scheme            = "https"
+        scrape_interval   = "30s"
+        bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+        // EKS kubelet serving certificates are self-signed per node. Production hardening: kubelet serving
+        // certificates signed by the cluster CA (serverTLSBootstrap) and verification on.
+        tls_config { insecure_skip_verify = true }
+        forward_to = [prometheus.remote_write.mimir.receiver]
       }
       prometheus.scrape "cadvisor" {
         job_name          = "cadvisor"
@@ -90,47 +131,66 @@ alloy:
         scheme            = "https"
         scrape_interval   = "30s"
         bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-        tls_config {
-          ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
-        }
-        forward_to = [prometheus.remote_write.mimir.receiver]
+        tls_config { insecure_skip_verify = true }
+        forward_to = [prometheus.relabel.cadvisor.receiver]
       }
-      prometheus.scrape "kubelet" {
-        job_name          = "kubelet"
-        targets           = discovery.relabel.kubelet.output
-        scheme            = "https"
-        scrape_interval   = "30s"
-        bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-        tls_config {
-          ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+      // cAdvisor is the biggest cardinality source: keep only the series the dashboards and alerts use.
+      prometheus.relabel "cadvisor" {
+        rule {
+          source_labels = ["__name__"]
+          regex         = "container_(cpu_usage_seconds_total|memory_working_set_bytes|memory_rss|oom_events_total|network_(receive|transmit)_bytes_total|fs_(reads|writes)_bytes_total|cpu_cfs_(throttled_)?periods_total)|machine_.*"
+          action        = "keep"
         }
         forward_to = [prometheus.remote_write.mimir.receiver]
       }
 
-      // ---------- kube-state-metrics: deployments, pods, HPA, PVC state ----------
-      discovery.kubernetes "ksm" {
-        role = "endpoints"
-        namespaces {
-          names = ["observability"]
-        }
-      }
-      discovery.relabel "ksm" {
-        targets = discovery.kubernetes.ksm.targets
+      // ---------- Pod scrapes on this node: kube-state-metrics and the LGTM components themselves ----------
+      discovery.relabel "pod_metrics" {
+        targets = discovery.kubernetes.pods.targets
         rule {
-          source_labels = ["__meta_kubernetes_service_name"]
-          regex         = "kube-state-metrics"
+          source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_port_name"]
+          regex         = "(observability|telemetry-agents);(http-metrics|metrics|prom-metrics|http|grafana)"
           action        = "keep"
         }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app"]
+          separator     = ""
+          regex         = "(kube-state-metrics|loki|tempo|grafana|alloy|mimir)"
+          target_label  = "job"
+        }
+        rule {
+          source_labels = ["job"]
+          regex         = ""
+          action        = "drop"
+        }
+        // kube-state-metrics exposes two ports; "http" is the one with the cluster objects.
+        rule {
+          source_labels = ["job", "__meta_kubernetes_pod_container_port_name"]
+          regex         = "kube-state-metrics;metrics|(loki|tempo|grafana|alloy);http|mimir;(metrics|grafana)"
+          action        = "drop"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
       }
-      prometheus.scrape "ksm" {
-        job_name        = "kube-state-metrics"
-        targets         = discovery.relabel.ksm.output
+      prometheus.scrape "pods" {
+        targets         = discovery.relabel.pod_metrics.output
         scrape_interval = "30s"
         forward_to      = [prometheus.remote_write.mimir.receiver]
       }
 
       prometheus.remote_write "mimir" {
         endpoint {
-          url = "http://mimir.observability:9009/api/v1/push"
+          url     = "http://mimir.observability:9009/api/v1/push"
+          headers = { "X-Scope-OrgID" = "sre-lab" }
         }
       }
+configReloader:
+  resources:
+    requests: { cpu: 5m, memory: 16Mi }
+    limits: { memory: 64Mi }

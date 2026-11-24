@@ -6,7 +6,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"   # nodes must be possible before apps arrive
 spec:
-  project: default
+  project: platform
   source:
     repoURL: git@github.com:rkjas112/sre-lab.git
     targetRevision: main

@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-cluster
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"   # namespaces, Pod Security levels, NetworkPolicies, admission policy first
+spec:
+  project: platform
+  source:
+    repoURL: git@github.com:rkjas112/sre-lab.git
+    targetRevision: main
+    path: gitops/platform/cluster
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 20s, factor: 2, maxDuration: 5m } }

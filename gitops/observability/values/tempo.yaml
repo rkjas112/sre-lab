@@ -6,8 +6,19 @@ persistence:
   enabled: true
   size: 10Gi
   storageClassName: gp3
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  runAsNonRoot: true
+  seccompProfile: { type: RuntimeDefault }
 tempo:
   reportingEnabled: false
+  multitenancyEnabled: true           # traces are stored per tenant (X-Scope-OrgID)
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
   retention: 168h
   resources:
     requests: { cpu: 100m, memory: 2Gi }   # reserved, not just allowed: the node was overcommitted (drill 03)
@@ -18,6 +29,13 @@ tempo:
   metricsGenerator:
     enabled: true
     remoteWriteUrl: http://mimir.observability:9009/api/v1/push
+    storage:
+      path: /var/tempo/metrics             # on the PVC (the root filesystem is read-only)
+      remote_write:
+        - url: http://mimir.observability:9009/api/v1/push
+          headers: { X-Scope-OrgID: sre-lab }
+    traces_storage:
+      path: /var/tempo/generator-traces
   storage:
     trace:
       backend: s3

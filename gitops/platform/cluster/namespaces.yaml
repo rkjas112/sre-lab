@@ -1,0 +1,77 @@
+# Every namespace is declared here, with its Pod Security Standards level (enforced by the API server's
+# built-in Pod Security Admission). One rule: the strictest level each workload can meet.
+#   restricted  - non-root, no privilege escalation, all capabilities dropped, seccomp on (the default)
+#   baseline    - otel-demo only: some upstream demo images run as root; our own services are restricted
+#   privileged  - telemetry-agents only: node agents need hostPath (log files, host metrics) and hostPorts
+# audit/warn are always "restricted", so every gap shows up in the audit log and in kubectl output.
+# Delete=false: Argo CD must never delete a namespace (it would delete everything in it).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  annotations: { argocd.argoproj.io/sync-options: Delete=false }
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: telemetry-agents
+  annotations: { argocd.argoproj.io/sync-options: Delete=false }
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: otel-demo
+  annotations: { argocd.argoproj.io/sync-options: Delete=false }
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: external-secrets
+  annotations: { argocd.argoproj.io/sync-options: Delete=false }
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: reloader
+  annotations: { argocd.argoproj.io/sync-options: Delete=false }
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd
+  annotations: { argocd.argoproj.io/sync-options: Delete=false }
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# Nothing should run in default.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: default
+  annotations: { argocd.argoproj.io/sync-options: Delete=false }
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

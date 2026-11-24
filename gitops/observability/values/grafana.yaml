@@ -1,5 +1,9 @@
 # Grafana: reached only with kubectl port-forward. Admin password is generated into a Secret by the chart.
 persistence: { enabled: false }   # everything is provisioned from Git; nothing to lose
+downloadDashboards:
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { memory: 64Mi }
 resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 512Mi }
@@ -39,18 +43,25 @@ datasources:
         type: prometheus
         url: http://mimir.observability:9009/prometheus
         isDefault: true
+        secureJsonData: { httpHeaderValue1: sre-lab }   # tenant ID (not a secret, but Grafana keeps header values here)
         jsonData:
+          httpHeaderName1: X-Scope-OrgID
           exemplarTraceIdDestinations:
             - { name: trace_id, datasourceUid: tempo }
       - name: Loki
         uid: loki
         type: loki
         url: http://loki.observability:3100
+        secureJsonData: { httpHeaderValue1: sre-lab }   # tenant ID (not a secret, but Grafana keeps header values here)
+        jsonData:
+          httpHeaderName1: X-Scope-OrgID
       - name: Tempo
         uid: tempo
         type: tempo
         url: http://tempo.observability:3200
+        secureJsonData: { httpHeaderValue1: sre-lab }   # tenant ID (not a secret, but Grafana keeps header values here)
         jsonData:
+          httpHeaderName1: X-Scope-OrgID
           serviceMap: { datasourceUid: mimir }
           nodeGraph: { enabled: true }
           tracesToLogsV2:
@@ -79,8 +90,21 @@ dashboards:
     k8s-pods:        { gnetId: 15760, revision: 41, datasource: Mimir }
 
 # Alerting, all provisioned from Git: rules, where alerts go, and how they're grouped.
-# SLO rules use the collector's span metrics (traces_span_metrics_*, label service_name).
-# Kubernetes rules use kube-state-metrics; noDataState OK because "no matching series" means healthy.
+#
+# Paging model (Google SRE Workbook, multi-window multi-burn-rate):
+#   SLO: 99.5% of server spans succeed, per service, over 30 days -> error budget 0.5%.
+#   Page  when the budget burns 14.4x too fast over 1h (confirmed over 5m)   -> 2% of the budget gone in 1h
+#   Page  when it burns 6x too fast over 6h (confirmed over 30m)             -> 5% gone in 6h
+#   Ticket when it burns 1x over 3d (confirmed over 6h)                      -> on track to miss the SLO
+#   The short window makes the alert stop soon after the problem stops.
+# Only symptoms users feel page. Causes (CPU, memory, one restart) are dashboards or tickets.
+# severity=page -> on-call (email in the lab; PagerDuty/Opsgenie in production); severity=ticket -> the
+# ticket queue (a separate email in the lab; Jira in production). One notification per alert name, so one
+# incident across three namespaces is one page, not three.
+# Every rule links its runbook (docs/runbooks/<uid>.md).
+# Kubernetes rules: noDataState OK because "no matching series" means healthy.
+# Meta rules (the monitoring stack watching itself): NoData and errors ALERT, because silence there means
+# the pipeline is broken. Production adds an external dead-man's switch for when Grafana itself is down.
 # container-waiting uses max_over_time(5m): a crashlooping container is briefly "Running" between restarts,
 # which would otherwise reset the alert's "for" timer forever (it would sit in Pending and never fire).
 alerting:
@@ -95,15 +119,33 @@ alerting:
             settings:
               addresses: $ALERT_EMAIL_TO    # from the grafana-smtp Secret, not Git
               singleEmail: true
+              subject: '[PAGE] {{`{{ template "default.title" . }}`}}'   # backticks: Helm's tpl must leave Grafana's template alone
+      - orgId: 1
+        name: ticket-queue
+        receivers:
+          - uid: ticket-queue
+            type: email
+            settings:
+              addresses: $ALERT_EMAIL_TO
+              singleEmail: true
+              subject: '[TICKET] {{`{{ template "default.title" . }}`}}'
   policies.yaml:
     apiVersion: 1
     policies:
       - orgId: 1
         receiver: oncall-email
-        group_by: [alertname, namespace]
+        group_by: [alertname]
         group_wait: 30s
         group_interval: 5m
         repeat_interval: 4h
+        routes:
+          - receiver: ticket-queue
+            object_matchers: [["severity", "=", "ticket"]]
+            group_wait: 5m
+            group_interval: 1h
+            repeat_interval: 24h
+          - receiver: oncall-email
+            object_matchers: [["severity", "=", "page"]]
   rules.yaml:
     apiVersion: 1
     groups:
@@ -112,33 +154,104 @@ alerting:
         folder: SLO
         interval: 1m
         rules:
-          - uid: shop-error-ratio
-            title: Shop error ratio above 5%
+          - uid: slo-fast-burn
+            title: Error budget burning fast (14.4x)
             condition: C
-            for: 5m
-            labels: { severity: page }
+            for: 2m
+            labels: { severity: page, team: sre }
             annotations:
-              summary: "Server-span error ratio above 5% for 5 minutes (see the service_name label)"
+              summary: "A service is failing over 7.2% of requests over 1h and 5m: 2% of the 30-day error budget gone in an hour"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/slo-fast-burn.md
             data:
               - refId: A
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
                   expr: >-
-                    100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[5m])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[5m]))
+                    100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[1h])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[1h]))
               - refId: B
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[5m])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[5m]))
+              - refId: RA
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
+              - refId: RB
+                datasourceUid: __expr__
+                model: { type: reduce, expression: B, reducer: last }
               - refId: C
                 datasourceUid: __expr__
-                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [5] } }] }
+                model: { type: math, expression: '$RA > 7.2 && $RB > 7.2' }
+          - uid: slo-slow-burn
+            title: Error budget burning (6x)
+            condition: C
+            for: 5m
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "A service is failing over 3% of requests over 6h and 30m: 5% of the error budget gone in 6 hours"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/slo-slow-burn.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[6h])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[6h]))
+              - refId: B
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[30m])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[30m]))
+              - refId: RA
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: RB
+                datasourceUid: __expr__
+                model: { type: reduce, expression: B, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: math, expression: '$RA > 3 && $RB > 3' }
+          - uid: slo-budget-ticket
+            title: Error budget on track to run out
+            condition: C
+            for: 30m
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "Errors above the SLO rate (0.5%) over 3 days: on track to miss the 30-day SLO"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/slo-budget-ticket.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[3d])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[3d]))
+              - refId: B
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[6h])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[6h]))
+              - refId: RA
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: RB
+                datasourceUid: __expr__
+                model: { type: reduce, expression: B, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: math, expression: '$RA > 0.5 && $RB > 0.5' }
           - uid: checkout-latency-p95
             title: Checkout p95 latency above 1s
             condition: C
             for: 5m
-            labels: { severity: ticket }
+            labels: { severity: ticket, team: sre }
             annotations:
               summary: "Checkout p95 server latency above 1000 ms for 5 minutes"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/checkout-latency-p95.md
             data:
               - refId: A
                 datasourceUid: mimir
@@ -162,9 +275,10 @@ alerting:
             condition: C
             for: 3m
             noDataState: OK
-            labels: { severity: page }
+            labels: { severity: page, team: sre }
             annotations:
               summary: "A container has been unable to run for 3 minutes (see pod and reason labels)"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/container-waiting.md
             data:
               - refId: A
                 datasourceUid: mimir
@@ -183,9 +297,10 @@ alerting:
             condition: C
             for: 10m
             noDataState: OK
-            labels: { severity: page }
+            labels: { severity: page, team: sre }
             annotations:
               summary: "A Deployment has had more pods than desired for 10 minutes: the new version never became ready"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/rollout-stuck.md
             data:
               - refId: A
                 datasourceUid: mimir
@@ -204,9 +319,10 @@ alerting:
             condition: C
             for: 0s
             noDataState: OK
-            labels: { severity: ticket }
+            labels: { severity: ticket, team: sre }
             annotations:
               summary: "More than 3 restarts in 10 minutes"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/pod-restarts.md
             data:
               - refId: A
                 datasourceUid: mimir
@@ -225,9 +341,10 @@ alerting:
             condition: C
             for: 5m
             noDataState: OK
-            labels: { severity: page }
+            labels: { severity: page, team: sre }
             annotations:
               summary: "A node has reported NotReady for 5 minutes"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/node-not-ready.md
             data:
               - refId: A
                 datasourceUid: mimir
@@ -235,6 +352,80 @@ alerting:
                 model:
                   expr: >-
                     min by (node) (kube_node_status_condition{condition="Ready", status="true"})
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: lt, params: [1] } }] }
+      - orgId: 1
+        name: observability-stack
+        folder: Meta
+        interval: 1m
+        rules:
+          - uid: telemetry-target-down
+            title: Observability component down
+            condition: C
+            for: 5m
+            noDataState: Alerting
+            execErrState: Alerting
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "A Loki, Tempo, Mimir, Grafana, Alloy or kube-state-metrics pod has been unscrapeable for 5 minutes"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/telemetry-target-down.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    max by (job, pod) (1 - up{job=~"loki|tempo|mimir|grafana|alloy|kube-state-metrics"})
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: telemetry-no-spans
+            title: No traces arriving
+            condition: C
+            for: 10m
+            noDataState: Alerting
+            execErrState: Alerting
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "Span metrics have stopped: the trace pipeline (apps -> collector -> Tempo -> Mimir) is broken"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/telemetry-no-spans.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    sum(rate(traces_span_metrics_calls_total[5m]))
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: lt, params: [0.1] } }] }
+          - uid: telemetry-no-logs
+            title: No logs arriving from the shop
+            condition: C
+            for: 10m
+            noDataState: Alerting
+            execErrState: Alerting
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "No shop log lines in Loki for 10 minutes: the log pipeline (Alloy/collector -> Loki) is broken"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/telemetry-no-logs.md
+            data:
+              - refId: A
+                datasourceUid: loki
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    sum(count_over_time({namespace="otel-demo"}[5m]))
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
