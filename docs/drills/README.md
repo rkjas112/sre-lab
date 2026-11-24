@@ -5,6 +5,8 @@ Everything to revise the day before and the morning of the interview. Two kinds 
 - **Part A, incidents we solved:** failures injected into the running platform and debugged step by step.
 - **Part B, problems hit while building it:** real issues during setup. These answer "what challenges did you face while building this?"
 
+Ten interview scenarios (next to run): [scenarios.md](scenarios.md).
+
 Cross-questions are written by Claude (practice questions, not sourced from a real interview), unless marked otherwise.
 
 **Final revision sheet (crisp, with ⭐ brownie points): [../revision.md](../revision.md).**

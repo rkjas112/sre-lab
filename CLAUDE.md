@@ -25,7 +25,7 @@ Build a production-style microservices platform on AWS, then break it in realist
 ## Settings to confirm with Rohit before Phase 1
 - AWS region: ap-southeast-2 (Sydney). The lab profile's AWS project is region-locked: projects only run in us-east-2, eu-north-1 and ap-southeast-2.
 - GitHub repo for this lab: rkjas112/sre-lab (private)
-- Interview date: Fri 2026-11-27 requested (Wed 2026-11-25 first offered); not confirmed yet
+- Interview date: Fri 2026-11-27, 13:30 IST (confirmed)
 
 ## Architecture
 - **Terraform**, two roots. `infra/base/` is persistent and never destroyed by `make down`: ECR repositories, the GitHub OIDC provider and CI role, Secrets Manager secrets (Argo CD deploy key, Postgres credentials). `infra/` is the cluster, destroyed nightly: VPC (3 AZs, 1 NAT, S3 gateway endpoint); EKS 1.35 with a managed system node group of 2x c7i-flex.large tainted CriticalAddonsOnly (Karpenter, LB Controller, Argo CD, CoreDNS, EBS CSI and metrics-server run there); add-ons VPC CNI with prefix delegation, Pod Identity agent, kube-proxy, CoreDNS, EBS CSI, metrics-server; Karpenter (Pod Identity, SQS interruption queue, EventBridge); Load Balancer Controller; the edge (ALB, target group, CloudFront, WAF in us-east-1); Route 53 private zone; LGTM S3 buckets with per-bucket Pod Identity roles; Argo CD and the root app via `helm_release`. State in S3 with native locking; `make` targets wrap everything and refresh `aws login` credentials through a repo-local credential_process profile.
