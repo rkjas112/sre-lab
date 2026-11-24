@@ -6,7 +6,7 @@ metadata:
 spec:
   role: sre-lab-karpenter-node          # created by Terraform (infra/karpenter.tf)
   amiSelectorTerms:
-    - alias: al2023@latest              # lab: latest AL2023 EKS AMI; production pins a version and promotes it
+    - alias: al2023@v20261119           # pinned; a new AMI is promoted by changing this line (dev first, then prod)
   subnetSelectorTerms:
     - tags:
         karpenter.sh/discovery: sre-lab

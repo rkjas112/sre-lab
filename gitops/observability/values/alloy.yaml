@@ -11,10 +11,18 @@ controller:
   priorityClassName: node-agent          # must fit on every node, even a full one (preempts app pods)
   tolerations:
     - operator: Exists                   # system nodes too: their pods' logs matter most in an incident
+  volumes:
+    extra:
+      # Alloy's state (log read positions, WAL) on the node: a restarted agent resumes where it stopped,
+      # so no log lines are lost or sent twice.
+      - name: alloy-data
+        hostPath: { path: /var/lib/alloy, type: DirectoryOrCreate }
 alloy:
   mounts:
     varlog: true                         # /var/log from the host, read-only
-  storagePath: /tmp/alloy
+    extra:
+      - { name: alloy-data, mountPath: /var/lib/alloy }
+  storagePath: /var/lib/alloy/data
   extraEnv:
     - name: NODE_NAME
       valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
@@ -73,7 +81,7 @@ alloy:
       }
       loki.source.file "pod_logs" {
         targets       = local.file_match.pod_logs.targets
-        tail_from_end = true                 // a new agent doesn't replay old files as duplicates
+        tail_from_end = true                 // first start on a node: don't replay old files (positions persist after)
         forward_to    = [loki.process.pod_logs.receiver]
       }
       loki.process "pod_logs" {
