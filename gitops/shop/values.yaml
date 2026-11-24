@@ -23,26 +23,9 @@ default:
 components:
   # Postgres keeps its data on an EBS volume (PVC in gitops/shop/manifests). A Deployment with a ReadWriteOnce
   # volume is a deliberate weak spot: a rolling update or a move to another AZ gets stuck (drills 4-5).
+  # PostgreSQL runs as our own StatefulSet (gitops/shop/manifests/postgres.yaml), not the chart's Deployment.
   astronomy-db:
-    # Postgres runs as its own postgres user (999), so it meets "restricted"; fsGroup makes the EBS volume writable.
-    podSecurityContext: {fsGroup: 999, fsGroupChangePolicy: OnRootMismatch, seccompProfile: {type: RuntimeDefault}}
-    securityContext: {<<: *hardened, runAsUser: 999, runAsGroup: 999, runAsNonRoot: true}
-    podAnnotations:
-      reloader.stakater.com/auto: "true"
-    env:
-      - name: POSTGRES_PASSWORD
-        valueFrom:
-          secretKeyRef: {name: astronomy-db-credentials, key: superuser_password}
-    additionalVolumeMounts:
-      - name: data
-        mountPath: /var/lib/postgresql
-    additionalVolumes:
-      - name: data
-        persistentVolumeClaim:
-          claimName: astronomy-db-data
-    resources:
-      limits: {memory: 256Mi}
-  # Connection strings come from Secrets Manager via External Secrets; Reloader restarts on change.
+    enabled: false
   accounting:
     initContainers:
       - # The chart's init containers use busybox:latest from Docker Hub (unpinned, no limits). Every one is

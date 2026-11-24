@@ -172,7 +172,7 @@ spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
 ---
-# The ALB lives in the public subnets (10.0.240.0/22) and sends to the Envoy pods' IPs (TargetGroupBinding).
+# The internal ALB lives in the private subnets (10.0.0.0/17) and sends to the Envoy pods' IPs (TargetGroupBinding).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -182,7 +182,7 @@ spec:
   podSelector: { matchLabels: { app.kubernetes.io/component: frontend-proxy } }
   policyTypes: [Ingress]
   ingress:
-    - from: [{ ipBlock: { cidr: 10.0.240.0/22 } }]
+    - from: [{ ipBlock: { cidr: 10.0.0.0/17 } }]
       ports: [{ protocol: TCP, port: 8080 }]
 ---
 # Apps send OTLP to the node-local collector; the collector may scrape the apps.
