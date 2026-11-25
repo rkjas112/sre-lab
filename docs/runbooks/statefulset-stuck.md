@@ -31,11 +31,15 @@ argocd app terminate-op <app> --core      # needs kubeconfig namespace = argocd
 
 ## 3. Forced rollback (the part people miss)
 After the template is fixed, a StatefulSet does **not** replace a pod that never became Ready on the bad revision.
-`currentRevision != updateRevision` stays forever. With the service owner's OK:
+The StatefulSet status looks healthy again (in drill S9 currentRevision and updateRevision were both the good
+revision from 13:53), but the pod still carries the bad one and stays Pending. Compare the pod with the StatefulSet:
 ```
-kubectl -n <ns> get sts <sts> -o jsonpath='{.status.currentRevision} {.status.updateRevision}'
-kubectl -n <ns> delete pod <sts>-0        # recreated from the fixed template; the PVC (data) is kept
+kubectl -n <ns> get sts <sts> -o jsonpath='{.status.updateRevision}'
+kubectl -n <ns> get pod <sts>-0 -o jsonpath='{.metadata.labels.controller-revision-hash}'   # differs = stuck
+kubectl -n <ns> delete pod <sts>-0        # with the owner's OK: recreated from the fixed template; PVC (data) kept
 ```
+`statefulset-rollout-stuck` fires while the bad rollout is in progress; after the revert only
+`statefulset-not-ready` keeps firing.
 
 ## 4. Moving data to another zone (if you really need it)
 An EBS volume cannot move AZ. Snapshot → new volume in the target zone → new PV/PVC, or restore from backup.

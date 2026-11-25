@@ -1013,7 +1013,7 @@ alerting:
             noDataState: OK
             labels: { severity: ticket, team: sre }
             annotations:
-              summary: "currentRevision != updateRevision for 15 min. If the template was reverted, a pod stuck on the bad revision must be deleted by hand (forced rollback)"
+              summary: "currentRevision != updateRevision for 15 min: the new revision cannot become Ready. Fix the template in Git; then check the pod is not left on the bad revision (forced rollback, see runbook)"
               runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/statefulset-stuck.md
             data:
               - refId: A
