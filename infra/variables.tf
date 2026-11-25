@@ -13,7 +13,7 @@ variable "name" {
 variable "kubernetes_version" {
   description = "EKS version. Starts at 1.35 so the lab can practise 1.35 -> 1.36 -> 1.37 upgrades."
   type        = string
-  default     = "1.35"
+  default     = "1.36"
 }
 
 variable "vpc_cidr" {
