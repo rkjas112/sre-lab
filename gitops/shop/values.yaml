@@ -82,7 +82,7 @@ components:
     # /ready, plus the ALB readiness gate (namespace label) make rollouts wait for a pod that can serve.
     replicas: 2
     readinessProbe: {httpGet: {path: /ready, port: 10000}, periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 3}
-    podAnnotations: {sre-lab/config-rev: "4"}
+    podAnnotations: {sre-lab/config-rev: "5"}
     command: ["/bin/sh", "-c", "sleep 25; envsubst < envoy.tmpl.yaml > envoy.yaml && envoy -c envoy.yaml"]
     securityContext: {<<: *hardened, runAsUser: 101, runAsGroup: 101, runAsNonRoot: true}
   payment:
