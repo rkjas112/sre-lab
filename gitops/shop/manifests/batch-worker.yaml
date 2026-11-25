@@ -1,0 +1,22 @@
+# Drill S7: batch workers on the drill-ip node group. pause containers stand in for the real job (no app needed:
+# the drill is about networking, not the code).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: batch-worker
+spec:
+  replicas: 3
+  selector: { matchLabels: { app: batch-worker } }
+  template:
+    metadata:
+      labels: { app: batch-worker }
+    spec:
+      nodeSelector: { karpenter.sh/nodepool: drill-ip }
+      tolerations:
+        - { key: drill, operator: Equal, value: ip, effect: NoSchedule }
+      securityContext: { runAsNonRoot: true, runAsUser: 65535, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: worker
+          image: registry.k8s.io/pause:3.10
+          resources: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 16Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
