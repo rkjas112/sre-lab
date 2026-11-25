@@ -17,4 +17,5 @@ spec:
   syncPolicy:
     automated: { prune: true, selfHeal: true }
     syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
-    retry: { limit: 10, backoff: { duration: 20s, factor: 2, maxDuration: 5m } }
+    # refresh: a retry uses the newest Git revision, so a revert can replace a failing sync (drill S3).
+    retry: { limit: 10, refresh: true, backoff: { duration: 20s, factor: 2, maxDuration: 5m } }
