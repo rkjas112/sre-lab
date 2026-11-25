@@ -124,6 +124,22 @@ opentelemetry-collector:
   namespaceOverride: telemetry-agents
   priorityClassName: node-agent
   config:
+    processors:
+      # Label contract (OTel semantic conventions): every signal says which cluster, environment, region,
+      # account and AZ it came from, so one central Grafana can tell many clusters apart. Lists replace the
+      # chart's defaults, so the chart's own service.instance.id rule is repeated here.
+      resource:
+        attributes:
+          - {action: insert, from_attribute: k8s.pod.uid, key: service.instance.id}
+          - {action: upsert, key: k8s.cluster.name, value: sre-lab}
+          - {action: upsert, key: deployment.environment.name, value: lab}
+          - {action: upsert, key: cloud.provider, value: aws}
+          - {action: upsert, key: cloud.region, value: ap-southeast-2}
+          - {action: upsert, key: cloud.account.id, value: "969788249226"}
+      k8s_attributes:
+        extract:
+          labels:
+            - {tag_name: cloud.availability_zone, key: topology.kubernetes.io/zone, from: node}
     extensions:
       k8s_leader_elector/k8s_cluster: {lease_namespace: telemetry-agents}
       opamp: {server: {ws: {endpoint: "ws://opamp-server.otel-demo:4320/v1/opamp"}}}
