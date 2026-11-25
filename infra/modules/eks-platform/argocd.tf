@@ -2,7 +2,7 @@
 # through one root Application (app-of-apps).
 
 data "aws_secretsmanager_secret_version" "argocd_repo_key" {
-  secret_id = "sre-lab/argocd-repo-key" # created in infra/base; read-only deploy key on GitHub
+  secret_id = "${var.name}/argocd-repo-key" # created in infra/base; read-only deploy key on GitHub
 }
 
 resource "helm_release" "argocd" {

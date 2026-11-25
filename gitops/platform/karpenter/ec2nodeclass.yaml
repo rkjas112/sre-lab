@@ -4,7 +4,7 @@ kind: EC2NodeClass
 metadata:
   name: default
 spec:
-  role: sre-lab-karpenter-node          # created by Terraform (infra/karpenter.tf)
+  role: sre-lab-karpenter-node          # created by Terraform (infra/modules/eks-platform/karpenter.tf)
   amiSelectorTerms:
     - alias: al2023@v20261119           # pinned; a new AMI is promoted by changing this line (dev first, then prod)
   subnetSelectorTerms:

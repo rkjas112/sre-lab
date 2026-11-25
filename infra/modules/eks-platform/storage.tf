@@ -90,17 +90,17 @@ module "lgtm_pod_identity" {
 
 # External Secrets Operator: read only the shop's Postgres secret.
 data "aws_secretsmanager_secret" "postgres" {
-  name = "sre-lab/postgres"
+  name = "${var.name}/postgres"
 }
 
 # Gmail SMTP credentials for Grafana alert emails. Created by hand with the CLI (the value never
 # touches Terraform state); Terraform only references it to grant ESO read access.
 data "aws_secretsmanager_secret" "grafana_smtp" {
-  name = "sre-lab/grafana-smtp"
+  name = "${var.name}/grafana-smtp"
 }
 
 data "aws_secretsmanager_secret" "grafana_admin" {
-  name = "sre-lab/grafana-admin"
+  name = "${var.name}/grafana-admin"
 }
 
 module "eso_pod_identity" {

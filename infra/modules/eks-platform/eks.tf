@@ -9,14 +9,14 @@ module "eks" {
   subnet_ids = module.vpc.private_subnets
 
   # Public API only from the admin's IP; nodes use the private endpoint.
-  endpoint_public_access       = true
+  endpoint_public_access       = var.endpoint_public_access
   endpoint_public_access_cidrs = var.admin_cidrs
   endpoint_private_access      = true
 
   # Control-plane logs: audit (who did what) and authenticator (who got in) for the security drills.
   # "api" is dropped: it is the noisiest type and CloudWatch bills per GB ingested.
   enabled_log_types                      = ["audit", "authenticator"]
-  cloudwatch_log_group_retention_in_days = 7
+  cloudwatch_log_group_retention_in_days = var.control_plane_log_retention_days
 
   # Access only through EKS access entries (IAM -> Kubernetes permissions managed in the EKS API, audited in
   # CloudTrail). The legacy aws-auth ConfigMap path is off.
@@ -24,7 +24,7 @@ module "eks" {
 
   # Whoever runs apply (the lab role) gets cluster-admin through an explicit access entry the module creates.
   # Production: no human admin by default; admins assume a break-glass role, everyone else gets scoped entries.
-  enable_cluster_creator_admin_permissions = true
+  enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin
 
   access_entries = {
     # On-call persona: read-only across the cluster, and no Secrets (AmazonEKSViewPolicy excludes them).
@@ -81,7 +81,7 @@ module "eks" {
   eks_managed_node_groups = {
     system = {
       ami_type       = "AL2023_x86_64_STANDARD"
-      instance_types = ["c7i-flex.large"] # free plan: only Free Tier eligible types can launch
+      instance_types = var.system_node_instance_types
       capacity_type  = "ON_DEMAND"
 
       # Upgrades remove an old node before adding a new one. The DEFAULT strategy surges first (up to 2 x AZs = +3
@@ -89,12 +89,12 @@ module "eks" {
       # Production: keep DEFAULT and keep quota headroom (alert on usage); MINIMAL is for capacity-limited accounts.
       update_config = {
         max_unavailable = 1
-        update_strategy = "MINIMAL"
+        update_strategy = var.system_node_update_strategy
       }
 
-      min_size     = 2
-      max_size     = 3
-      desired_size = 2
+      min_size     = var.system_node_min_size
+      max_size     = var.system_node_max_size
+      desired_size = var.system_node_desired_size
 
       # Match the pod limit to prefix delegation (AWS's recommended cap is 110 below 30 vCPU).
       cloudinit_pre_nodeadm = [{

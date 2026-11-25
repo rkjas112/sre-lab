@@ -108,10 +108,10 @@ const N={ // id: [x,y,label,sub,does,lives,by,why]
  gh:[80,80,"GitHub repo","rkjas112/sre-lab","Single source of truth: Terraform, gitops/ manifests, service code.","GitHub (private repo).","You","Everything that runs is declared here; Argo CD and CI read from it."],
  gha:[80,170,"GitHub Actions","build.yaml","Builds the image with buildx, scans with Trivy, pushes to ECR, commits the new digest.","GitHub-hosted runner (ephemeral VM).","You (workflow file)","OIDC to AWS: no access keys stored anywhere."],
  tf:[80,560,"Terraform","your Mac","Creates VPC, EKS, nodes, IAM, edge, buckets; installs Argo CD.","CLI on your Mac; state in S3 with native locking.","You (make up / make down)","Infra that must exist before GitOps can work."],
- cf:[240,120,"CloudFront","*.cloudfront.net","Terminates viewer HTTPS, caches static assets, adds the secret origin header.","AWS global edge locations.","Terraform (infra/edge.tf)","Free HTTPS domain, global edge, and a choke point for WAF."],
- waf:[240,240,"AWS WAF","us-east-1","Blocks /feature, /loadgen, bad IPs, common exploits; rate-limits per IP.","Attached to CloudFront (CloudFront WAF lives in us-east-1).","Terraform (infra/waf.tf)","Security at the edge before traffic reaches the VPC."],
+ cf:[240,120,"CloudFront","*.cloudfront.net","Terminates viewer HTTPS, caches static assets, adds the secret origin header.","AWS global edge locations.","Terraform (infra/modules/eks-platform/edge.tf)","Free HTTPS domain, global edge, and a choke point for WAF."],
+ waf:[240,240,"AWS WAF","us-east-1","Blocks /feature, /loadgen, bad IPs, common exploits; rate-limits per IP.","Attached to CloudFront (CloudFront WAF lives in us-east-1).","Terraform (infra/modules/eks-platform/waf.tf)","Security at the edge before traffic reaches the VPC."],
  alb:[387,300,"ALB","internet-facing","Forwards to Envoy pod IPs only if the secret header matches; else 403.","Public subnets, 3 AZs. SG allows CloudFront IPs only.","Terraform (ALB) + LB Controller (targets)","Terraform owns it, so make down can never orphan it."],
- nat:[387,470,"NAT gateway","1 for 3 AZs","Lets private nodes reach the internet (image pulls, AWS APIs).","Public subnet, one AZ (cost trade-off).","Terraform (infra/vpc.tf)","Nodes stay private; egress only."],
+ nat:[387,470,"NAT gateway","1 for 3 AZs","Lets private nodes reach the internet (image pulls, AWS APIs).","Public subnet, one AZ (cost trade-off).","Terraform (infra/modules/eks-platform/vpc.tf)","Nodes stay private; egress only."],
  argo:[540,75,"Argo CD","app-of-apps","Watches gitops/ and makes the cluster match it; self-heals drift.","Pods on system nodes, namespace argocd.","Terraform (helm_release)","Must not depend on Karpenter nodes it helps configure."],
  karp:[650,75,"Karpenter","NodePool","Sees Pending pods, launches right-sized EC2 nodes, removes idle ones.","Pods on system nodes (never on nodes it manages).","Terraform (IAM, SQS) + Argo CD (NodePool)","Fast, bin-packed autoscaling; CPU limit caps cost."],
  lbc:[760,75,"LB Controller","TargetGroupBinding","Registers Envoy pod IPs into the Terraform-owned target group.","Pods on system nodes.","Terraform (helm_release)","Pod-IP targets: no NodePort hop."],
@@ -134,7 +134,7 @@ const N={ // id: [x,y,label,sub,does,lives,by,why]
  sm:[955,200,"Secrets Manager","sre-lab/*","Holds the Postgres credentials and Argo CD deploy key.","AWS service; persists.","Terraform (infra/base)","Rotation and audit outside the cluster."],
  ec2:[955,330,"EC2","c7i/m7i-flex","The actual node VMs that Karpenter and the node group launch.","Private subnets, 3 AZs.","Node group + Karpenter","Free plan: on-demand Free Tier types only."],
  s3:[955,500,"S3","3 buckets + state","Telemetry data (14-day expiry) and Terraform state.","AWS service; reached via the free S3 gateway endpoint.","Terraform + bootstrap script","Cheap, durable backend for LGTM."],
- r53:[955,590,"Route 53","sre-lab.internal","Private DNS inside the VPC (DNS drills).","AWS service, attached to the VPC.","Terraform (infra/dns.tf)","Internal names without public exposure."]
+ r53:[955,590,"Route 53","sre-lab.internal","Private DNS inside the VPC (DNS drills).","AWS service, attached to the VPC.","Terraform (infra/modules/eks-platform/dns.tf)","Internal names without public exposure."]
 };
 const F={
  order:{name:"Shopper places an order",steps:[

@@ -3,7 +3,7 @@
 #   - ALB access logs: every request at the load balancer (client, target, status, latency)
 # Production: a central log-archive account (Control Tower style) with object lock; here, one bucket in this account.
 
-data "aws_elb_service_account" "this" {} # the regional ELB log-delivery account (ap-southeast-2)
+data "aws_elb_service_account" "this" {} # the ELB log-delivery account for this region
 
 resource "aws_s3_bucket" "logs" {
   bucket        = "${var.name}-logs-${var.bucket_suffix}"

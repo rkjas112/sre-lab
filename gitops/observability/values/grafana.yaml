@@ -103,7 +103,7 @@ datasources:
         jsonData:
           httpHeaderName1: X-Scope-OrgID
       # Layer 4: AWS's own metrics (ALB, CloudFront, NAT, EBS). Credentials come from EKS Pod Identity on the
-      # grafana service account (infra/grafana_cloudwatch.tf, read-only); no keys. CloudFront and WAF metrics
+      # grafana service account (infra/modules/eks-platform/grafana_cloudwatch.tf, read-only); no keys. CloudFront and WAF metrics
       # live in us-east-1, so those queries set region us-east-1.
       - name: CloudWatch
         uid: cloudwatch
