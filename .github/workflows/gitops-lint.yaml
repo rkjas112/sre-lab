@@ -1,0 +1,21 @@
+# Checks on the GitOps manifests before Argo CD applies them. Drill S12: a NetworkPolicy "tightening" removed the
+# namespaceSelector from the DNS rule and every DNS lookup in otel-demo timed out (20 s each).
+name: gitops-lint
+
+on:
+  pull_request:
+    paths: ["gitops/**", "scripts/check_netpol_dns.py"]
+  push:
+    branches: [main]
+    paths: ["gitops/**", "scripts/check_netpol_dns.py"]
+
+permissions:
+  contents: read
+
+jobs:
+  netpol-dns:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pip install --quiet pyyaml==6.0.3
+      - run: python3 scripts/check_netpol_dns.py gitops

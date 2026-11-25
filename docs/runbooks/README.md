@@ -20,6 +20,7 @@ One per alert rule; each rule's `runbook_url` points here. Format: what it means
 - [StatefulSet not ready / rollout stuck](statefulset-stuck.md) (ticket)
 - [Telemetry backend can't use its S3 bucket](object-store-errors.md) (page)
 - [EKS upgrade / EC2 vCPU quota near the limit](eks-upgrade.md) (ticket)
+- [Pods can't resolve service names (DNS)](dns-failures.md) (ticket)
 - [Node not Ready](node-not-ready.md) (page)
 - [Observability component down](telemetry-target-down.md) (page)
 - [No traces arriving](telemetry-no-spans.md) (page)

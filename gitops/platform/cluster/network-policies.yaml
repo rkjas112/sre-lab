@@ -168,6 +168,8 @@ kind: NetworkPolicy
 metadata:
   name: default-deny
   namespace: default
+  annotations:
+    sre-lab/dns-not-needed: "true"   # nothing should run in default, so no DNS rule on purpose (scripts/check_netpol_dns.py)
 spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]

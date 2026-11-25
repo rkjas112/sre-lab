@@ -1094,6 +1094,30 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [12.8] } }] }
+          # Drill S12: a NetworkPolicy blocked DNS in otel-demo. Apps logged "lookup <svc>: i/o timeout" for 14 min;
+          # only the SLO burn and checkout latency alerts fired, neither saying "DNS". This one names the cause.
+          - uid: dns-lookup-failures
+            title: Shop pods can't resolve service names (DNS)
+            condition: C
+            for: 5m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "Shop logs show DNS lookup failures (i/o timeout / no such host / temporary failure in name resolution). Check NetworkPolicy egress to kube-system:53, CoreDNS health, ndots"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/dns-failures.md
+            data:
+              - refId: A
+                datasourceUid: loki
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    sum(count_over_time({namespace="otel-demo"} |~ `(?i)(lookup [a-z0-9.-]+.*(i/o timeout|no such host)|temporary failure in name resolution|EAI_AGAIN)` [5m]))
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
           - uid: pod-restarts
             title: Container restarting repeatedly
             condition: C
