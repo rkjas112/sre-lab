@@ -253,6 +253,8 @@ spec:
   egress:
     - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: observability } } }]
     - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: otel-demo } } }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argocd } } }]
+      ports: [{ protocol: TCP, port: 8082 }]   # Argo CD application controller metrics
     - to: [{ ipBlock: { cidr: 10.0.0.0/16 } }]
       ports: [{ protocol: TCP, port: 10250 }]   # kubelet on the nodes (stats, cAdvisor)
     - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]
