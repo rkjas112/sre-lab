@@ -140,7 +140,6 @@ spec:
       serviceAccountName: shop
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60     # let Postgres checkpoint and shut down cleanly
-      nodeSelector: { topology.kubernetes.io/zone: ap-southeast-2b }   # 2a nodes are short of memory (see S8)
       securityContext: { fsGroup: 999, fsGroupChangePolicy: OnRootMismatch, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: astronomy-db
