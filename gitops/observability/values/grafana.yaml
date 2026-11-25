@@ -926,6 +926,57 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: pdb-blocks-evictions
+            title: PodDisruptionBudget allows no evictions
+            condition: C
+            for: 30m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "A PDB has allowed zero evictions for 30 minutes: drains, upgrades and Karpenter consolidation will hang on its pods"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/pdb-blocks-drain.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  # Drill S8: minAvailable: 1 on a single replica = 0 evictions allowed, forever. kubectl drain retried
+                  # 33 times and timed out; the cordoned node kept counting against the NodePool limit. 30 min skips
+                  # the short dips during normal rollouts.
+                  instant: true
+                  range: false
+                  expr: >-
+                    kube_poddisruptionbudget_status_pod_disruptions_allowed == 0 and on (namespace, poddisruptionbudget) kube_poddisruptionbudget_status_expected_pods > 0
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: node-cordoned-long
+            title: Node cordoned for over an hour
+            condition: C
+            for: 1h
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "A node has been unschedulable (cordoned) for an hour: a drain or upgrade probably got stuck half way"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/pdb-blocks-drain.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  instant: true
+                  range: false
+                  expr: >-
+                    kube_node_spec_unschedulable == 1
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
           - uid: pod-restarts
             title: Container restarting repeatedly
             condition: C
