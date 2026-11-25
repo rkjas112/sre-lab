@@ -29,8 +29,11 @@ components:
   ad:
     # Drill S2 prevention: without a readiness probe a pod counts as Ready the moment its process starts, so a rolling
     # update removed the healthy old pod 11 s after a new one that was OOMKilled 2 s later: a full outage of ad.
-    # With this probe the new pod must answer gRPC health first; until it does, the old pod keeps serving.
-    readinessProbe: {grpc: {port: 8080}, initialDelaySeconds: 10, periodSeconds: 5, failureThreshold: 3}
+    # With this probe the new pod must answer first; until it does, the old pod keeps serving.
+    # The chart's values schema only allows httpGet probes (a gRPC probe fails the whole render), so this checks the
+    # JVM agent's Prometheus endpoint: proof the process is up and serving, weaker than gRPC health. Production fix:
+    # a gRPC probe, via an upstream chart change or a Kustomize patch on the rendered chart.
+    readinessProbe: {httpGet: {path: /metrics, port: 9465}, initialDelaySeconds: 10, periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 3}
   accounting:
     initContainers:
       - # The chart's init containers use busybox:latest from Docker Hub (unpinned, no limits). Every one is
