@@ -850,6 +850,56 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: hpa-not-scaling
+            title: Autoscaler can't compute replicas
+            condition: C
+            for: 5m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "An HPA is switched off in practice: it can't read its metric (often a missing CPU request)"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/hpa.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  # Drill S6: an HPA on CPU with no CPU request shows <unknown> and never scales. Nothing failed,
+                  # nothing restarted; the only trace is the ScalingActive=False condition, exported by KSM.
+                  instant: true
+                  range: false
+                  expr: kube_horizontalpodautoscaler_status_condition{condition="ScalingActive",status="false"} == 1
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: hpa-at-max
+            title: Autoscaler pinned at max replicas
+            condition: C
+            for: 15m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "An HPA has been at maxReplicas for 15 minutes: it wants more pods than it is allowed"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/hpa.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  instant: true
+                  range: false
+                  expr: >-
+                    kube_horizontalpodautoscaler_status_current_replicas
+                    >= on (namespace, horizontalpodautoscaler) kube_horizontalpodautoscaler_spec_max_replicas
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
           - uid: pod-restarts
             title: Container restarting repeatedly
             condition: C

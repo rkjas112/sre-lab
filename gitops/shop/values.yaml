@@ -80,12 +80,6 @@ components:
       repository: 969788249226.dkr.ecr.ap-southeast-2.amazonaws.com/sre-lab/checkout
       tag: 5e010fd5cececcefc64ba02dafe7418ff63d4220@sha256:c09957540dc94bcf7fd4ca84a8595ad840c379f2ab096890b83a79ea96539e67
   # Full Pod Security "restricted": fixed non-root user, nothing else.
-  load-generator:
-    # Simulated traffic peak: 200 HTTP users (browser users off to keep the generator itself light).
-    envOverrides:
-      - {name: LOCUST_USERS, value: "400"}
-      - {name: LOCUST_SPAWN_RATE, value: "10"}
-      - {name: LOCUST_BROWSER_TRAFFIC_ENABLED, value: "false"}
   frontend:
     # Drill S6: the HPA scales on CPU *utilization* = usage / request. With no CPU request it shows <unknown> and
     # never scales (ScalingActive=False, "missing request for cpu"). 100m = a bit above idle (~15m), so a busy pod

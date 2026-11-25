@@ -14,6 +14,7 @@ One per alert rule; each rule's `runbook_url` points here. Format: what it means
 - [Argo CD app Degraded](argocd-app-degraded.md) (page)
 - [Argo CD app not syncing](argocd-sync-failing.md) (ticket)
 - [Container restarting repeatedly](pod-restarts.md) (ticket)
+- [Autoscaler not scaling / pinned at max](hpa.md) (ticket)
 - [Node not Ready](node-not-ready.md) (page)
 - [Observability component down](telemetry-target-down.md) (page)
 - [No traces arriving](telemetry-no-spans.md) (page)

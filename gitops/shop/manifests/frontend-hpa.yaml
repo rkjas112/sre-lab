@@ -1,12 +1,15 @@
-# Scales the Next.js frontend on CPU for traffic peaks.
+# Scales the Next.js frontend on CPU utilization (usage / request).
+# Drill S6 lessons: the Deployment needs a CPU request (gitops/shop/values.yaml) or the HPA reads <unknown> and never
+# scales; and Argo CD must not own spec.replicas (ignoreDifferences in gitops/apps/shop.yaml) or self-heal scales the
+# Deployment back to the chart's 1 every few minutes. Alerts: hpa-not-scaling, hpa-at-max (docs/runbooks/hpa.md).
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: frontend
 spec:
   scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: frontend}
-  minReplicas: 10
-  maxReplicas: 10
+  minReplicas: 1
+  maxReplicas: 6
   metrics:
     - type: Resource
       resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
