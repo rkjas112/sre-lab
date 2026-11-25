@@ -8,7 +8,7 @@ Proven in drill S11 (1.35 -> 1.36, 2026-11-25).
 aws eks list-insights --cluster-name sre-lab            # deprecated APIs, add-on compatibility, kubelet skew: all PASSING
 aws eks describe-cluster-versions                       # target in STANDARD support (extended costs 6x)
 kubectl get pdb -A                                      # ALLOWED DISRUPTIONS 0 = a drain will hang (runbook pdb-blocks-drain)
-kubectl get hpa,deploy -A | awk '$...'                  # user-facing deployments with 1 replica will blip
+kubectl get deploy -A | awk '$3 ~ /^1\//'               # single-replica deployments: they will blip on drain
 aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A   # vCPU quota
 kubectl get nodepool default -o jsonpath='{.status.resources.cpu} / {.spec.limits.cpu}'
 ```
