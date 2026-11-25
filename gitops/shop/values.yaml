@@ -34,6 +34,10 @@ components:
     # JVM agent's Prometheus endpoint: proof the process is up and serving, weaker than gRPC health. Production fix:
     # a gRPC probe, via an upstream chart change or a Kustomize patch on the rendered chart.
     readinessProbe: {httpGet: {path: /metrics, port: 9465}, initialDelaySeconds: 10, periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 3}
+    # Drill S8: a PDB with minAvailable: 1 on ONE replica allows zero evictions, so draining ad's node hung forever
+    # (and the cordoned node still counted against the NodePool limit, leaving tempo-0 Pending). Two replicas give
+    # the PDB one pod to spare: drains and consolidation move one at a time and ad never goes fully down.
+    replicas: 2
     podAnnotations: {sre-lab/config-rev: "3"}
   accounting:
     initContainers:
