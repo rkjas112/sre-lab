@@ -77,7 +77,7 @@ components:
     podAnnotations: {sre-lab/config-rev: "2"}
     securityContext: {<<: *hardened, runAsUser: 1001, runAsGroup: 1001, runAsNonRoot: true}
   frontend-proxy:
-    podAnnotations: {sre-lab/config-rev: "3"}
+    podAnnotations: {sre-lab/config-rev: "4"}
     command: ["/bin/sh", "-c", "sleep 25; envsubst < envoy.tmpl.yaml > envoy.yaml && envoy -c envoy.yaml"]
     securityContext: {<<: *hardened, runAsUser: 101, runAsGroup: 101, runAsNonRoot: true}
   payment:
