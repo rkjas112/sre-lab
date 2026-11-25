@@ -82,7 +82,6 @@ components:
   frontend:
     securityContext: {<<: *hardened, runAsUser: 1001, runAsGroup: 1001, runAsNonRoot: true}
   frontend-proxy:
-    replicas: 0
     securityContext: {<<: *hardened, runAsUser: 101, runAsGroup: 101, runAsNonRoot: true}
   payment:
     securityContext: {<<: *hardened, runAsUser: 1000, runAsGroup: 1000, runAsNonRoot: true}
