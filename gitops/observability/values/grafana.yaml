@@ -942,11 +942,14 @@ alerting:
                 model:
                   # Drill S8: minAvailable: 1 on a single replica = 0 evictions allowed, forever. kubectl drain retried
                   # 33 times and timed out; the cordoned node kept counting against the NodePool limit. 30 min skips
-                  # the short dips during normal rollouts.
+                  # the short dips during normal rollouts. count(): "== 0" keeps series whose VALUE is 0, so a bare
+                  # filter would never pass the "> 0" threshold (caught by replaying this rule against the drill).
                   instant: true
                   range: false
                   expr: >-
-                    kube_poddisruptionbudget_status_pod_disruptions_allowed == 0 and on (namespace, poddisruptionbudget) kube_poddisruptionbudget_status_expected_pods > 0
+                    count by (namespace, poddisruptionbudget) (
+                      kube_poddisruptionbudget_status_pod_disruptions_allowed == 0
+                      and on (namespace, poddisruptionbudget) kube_poddisruptionbudget_status_expected_pods > 0)
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
