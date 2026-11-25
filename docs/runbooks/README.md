@@ -17,6 +17,7 @@ One per alert rule; each rule's `runbook_url` points here. Format: what it means
 - [Autoscaler not scaling / pinned at max](hpa.md) (ticket)
 - [Pods scheduled but never start](pod-stuck-creating.md) (ticket)
 - [Drain stuck / PDB allows no evictions](pdb-blocks-drain.md) (ticket)
+- [StatefulSet not ready / rollout stuck](statefulset-stuck.md) (ticket)
 - [Node not Ready](node-not-ready.md) (page)
 - [Observability component down](telemetry-target-down.md) (page)
 - [No traces arriving](telemetry-no-spans.md) (page)

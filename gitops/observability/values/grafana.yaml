@@ -980,6 +980,59 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          # Drill S9: the DB pod could not follow its EBS disk to another zone. The page only said
+          # "no ready endpoints"; these name the StatefulSet and the stuck-rollout state.
+          - uid: statefulset-not-ready
+            title: StatefulSet has replicas not ready
+            condition: C
+            for: 10m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "A StatefulSet has fewer ready replicas than desired for 10 min: check kubectl describe pod (volume node affinity / zone, PVC, scheduling)"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/statefulset-stuck.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  instant: true
+                  range: false
+                  expr: >-
+                    max by (namespace, statefulset) (kube_statefulset_replicas - kube_statefulset_status_replicas_ready) > 0
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: statefulset-rollout-stuck
+            title: StatefulSet rollout stuck between revisions
+            condition: C
+            for: 15m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "currentRevision != updateRevision for 15 min. If the template was reverted, a pod stuck on the bad revision must be deleted by hand (forced rollback)"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/statefulset-stuck.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  instant: true
+                  range: false
+                  expr: >-
+                    count by (namespace, statefulset) (
+                      max by (namespace, statefulset, revision) (kube_statefulset_status_current_revision)
+                      unless on (namespace, statefulset, revision)
+                      max by (namespace, statefulset, revision) (kube_statefulset_status_update_revision))
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
           - uid: pod-restarts
             title: Container restarting repeatedly
             condition: C
