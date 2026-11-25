@@ -2,7 +2,8 @@
 # no extra controller to run, patch or pay for. It checks every Pod created in the workload namespaces.
 #   1. images are pinned: a tag or a digest, never :latest or no tag at all;
 #   2. images come only from approved registries (our ECR, ECR Public, and named upstream organisations);
-#   3. every container (init containers too) has a memory limit, so one leak can't take down a node.
+#   3. every container (init containers too) has a memory limit, so one leak can't take down a node;
+#   4. no container requests more than the biggest node has (it could never be scheduled).
 # Production adds signature verification (cosign, keyless) at admission with Kyverno or Sigstore's
 # policy-controller; VAP can't verify signatures, so the lab verifies them in CI before the deploy commit.
 apiVersion: admissionregistration.k8s.io/v1
@@ -41,6 +42,16 @@ spec:
         variables.containers.all(c,
           has(c.resources) && has(c.resources.limits) && 'memory' in c.resources.limits)
       message: "Every container, init containers included, needs a memory limit."
+      reason: Forbidden
+    # Drill S1 prevention: a pod that asks for more than one node can ever give is rejected at once with a clear
+    # message, instead of sitting Pending until an alert fires 10 minutes later. Our largest node has 1.93 CPU
+    # and ~6.9 GiB allocatable; raise these when bigger instance types are allowed.
+    - expression: >-
+        variables.containers.all(c,
+          !has(c.resources) || !has(c.resources.requests) ||
+          ((!('cpu' in c.resources.requests) || quantity(c.resources.requests['cpu']).compareTo(quantity('1900m')) <= 0) &&
+           (!('memory' in c.resources.requests) || quantity(c.resources.requests['memory']).compareTo(quantity('6Gi')) <= 0)))
+      message: "A container requests more CPU (max 1900m) or memory (max 6Gi) than any node can provide; it would stay Pending forever."
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
