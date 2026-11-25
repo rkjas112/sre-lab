@@ -118,6 +118,295 @@ dashboards:
     k8s-namespaces:  { gnetId: 15758, revision: 46, datasource: Mimir }
     k8s-nodes:       { gnetId: 15759, revision: 40, datasource: Mimir }
     k8s-pods:        { gnetId: 15760, revision: 41, datasource: Mimir }
+    # Our own dashboard, from Git: RED + p50/p95/p99 + the service's CPU flame graph on one screen.
+    service-overview:
+      json: |
+        {
+          "uid": "service-overview",
+          "title": "Service overview (RED + profile)",
+          "tags": [
+            "sre-lab",
+            "slo"
+          ],
+          "schemaVersion": 39,
+          "time": {
+            "from": "now-1h",
+            "to": "now"
+          },
+          "refresh": "30s",
+          "description": "Rate, errors and latency (p50/p95/p99) from span metrics, plus the CPU profile of the same service. Variables follow the label contract, so one dashboard serves every cluster, environment and region.",
+          "templating": {
+            "list": [
+              {
+                "name": "env",
+                "label": "deployment_environment_name",
+                "type": "query",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "mimir"
+                },
+                "query": {
+                  "query": "label_values(traces_span_metrics_calls_total, deployment_environment_name)",
+                  "refId": "env"
+                },
+                "refresh": 2,
+                "includeAll": true,
+                "multi": true,
+                "allValue": ".*",
+                "current": {
+                  "text": "All",
+                  "value": "$__all"
+                }
+              },
+              {
+                "name": "region",
+                "label": "cloud_region",
+                "type": "query",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "mimir"
+                },
+                "query": {
+                  "query": "label_values(traces_span_metrics_calls_total, cloud_region)",
+                  "refId": "region"
+                },
+                "refresh": 2,
+                "includeAll": true,
+                "multi": true,
+                "allValue": ".*",
+                "current": {
+                  "text": "All",
+                  "value": "$__all"
+                }
+              },
+              {
+                "name": "cluster",
+                "label": "k8s_cluster_name",
+                "type": "query",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "mimir"
+                },
+                "query": {
+                  "query": "label_values(traces_span_metrics_calls_total, k8s_cluster_name)",
+                  "refId": "cluster"
+                },
+                "refresh": 2,
+                "includeAll": true,
+                "multi": true,
+                "allValue": ".*",
+                "current": {
+                  "text": "All",
+                  "value": "$__all"
+                }
+              },
+              {
+                "name": "service",
+                "label": "service_name",
+                "type": "query",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "mimir"
+                },
+                "query": {
+                  "query": "label_values(traces_span_metrics_calls_total, service_name)",
+                  "refId": "service"
+                },
+                "refresh": 2,
+                "includeAll": false,
+                "multi": false,
+                "allValue": null,
+                "current": {
+                  "text": "checkout",
+                  "value": "checkout"
+                }
+              }
+            ]
+          },
+          "panels": [
+            {
+              "id": 1,
+              "type": "timeseries",
+              "title": "Requests per second",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "mimir"
+              },
+              "gridPos": {
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 8
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqps",
+                  "custom": {
+                    "lineWidth": 2,
+                    "fillOpacity": 0
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "datasource": {
+                    "type": "prometheus",
+                    "uid": "mimir"
+                  },
+                  "expr": "sum(rate(traces_span_metrics_calls_total{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\"}[5m]))",
+                  "legendFormat": "req/s"
+                }
+              ]
+            },
+            {
+              "id": 2,
+              "type": "timeseries",
+              "title": "Error ratio (SLO 99.5% = 0.5% budget)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "mimir"
+              },
+              "gridPos": {
+                "x": 8,
+                "y": 0,
+                "w": 8,
+                "h": 8
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "custom": {
+                    "lineWidth": 2,
+                    "fillOpacity": 0
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "datasource": {
+                    "type": "prometheus",
+                    "uid": "mimir"
+                  },
+                  "expr": "sum(rate(traces_span_metrics_calls_total{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\", status_code=\"STATUS_CODE_ERROR\"}[5m])) / sum(rate(traces_span_metrics_calls_total{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\"}[5m]))",
+                  "legendFormat": "errors"
+                }
+              ]
+            },
+            {
+              "id": 3,
+              "type": "timeseries",
+              "title": "Latency p50 / p95 / p99",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "mimir"
+              },
+              "gridPos": {
+                "x": 16,
+                "y": 0,
+                "w": 8,
+                "h": 8
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "ms",
+                  "custom": {
+                    "lineWidth": 2,
+                    "fillOpacity": 0
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom"
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "datasource": {
+                    "type": "prometheus",
+                    "uid": "mimir"
+                  },
+                  "expr": "histogram_quantile(0.50, sum by (le) (rate(traces_span_metrics_duration_milliseconds_bucket{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\"}[5m])))",
+                  "legendFormat": "p50"
+                },
+                {
+                  "refId": "B",
+                  "datasource": {
+                    "type": "prometheus",
+                    "uid": "mimir"
+                  },
+                  "expr": "histogram_quantile(0.95, sum by (le) (rate(traces_span_metrics_duration_milliseconds_bucket{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\"}[5m])))",
+                  "legendFormat": "p95 (alert at 1s for checkout)"
+                },
+                {
+                  "refId": "C",
+                  "datasource": {
+                    "type": "prometheus",
+                    "uid": "mimir"
+                  },
+                  "expr": "histogram_quantile(0.99, sum by (le) (rate(traces_span_metrics_duration_milliseconds_bucket{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\"}[5m])))",
+                  "legendFormat": "p99 (tail users feel)"
+                }
+              ]
+            },
+            {
+              "id": 4,
+              "type": "flamegraph",
+              "title": "CPU profile: $service (eBPF, whole time range)",
+              "datasource": {
+                "type": "grafana-pyroscope-datasource",
+                "uid": "pyroscope"
+              },
+              "gridPos": {
+                "x": 0,
+                "y": 8,
+                "w": 24,
+                "h": 14
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "datasource": {
+                    "type": "grafana-pyroscope-datasource",
+                    "uid": "pyroscope"
+                  },
+                  "queryType": "profile",
+                  "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
+                  "labelSelector": "{service_name=\"$service\"}",
+                  "groupBy": []
+                }
+              ]
+            }
+          ]
+        }
 
 # Alerting, all provisioned from Git: rules, where alerts go, and how they're grouped.
 #
@@ -316,6 +605,30 @@ alerting:
                 model:
                   expr: >-
                     max by (namespace, pod, container) (max_over_time(kube_pod_container_status_waiting_reason{reason=~"CrashLoopBackOff|CreateContainerConfigError|CreateContainerError|ImagePullBackOff|ErrImagePull|InvalidImageName"}[5m]))
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          # A Pending pod has no container yet, so "container stuck waiting" can't see it. Production equivalent of
+          # kube-prometheus' KubePodNotReady. Ticket, not page: a real outage from it also fires rollout/SLO pages.
+          - uid: pods-pending
+            title: Pods stuck Pending (not scheduled)
+            condition: C
+            for: 10m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "Pods have been Pending for 10 minutes: no node fits them, or Karpenter can't add one"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/pods-pending.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    sum by (namespace) (kube_pod_status_phase{phase="Pending"})
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }

@@ -7,6 +7,7 @@ One per alert rule; each rule's `runbook_url` points here. Format: what it means
 - [Error budget on track to run out](slo-budget-ticket.md) (ticket)
 - [Checkout p95 latency above 1s](checkout-latency-p95.md) (ticket)
 - [Container stuck waiting](container-waiting.md) (page)
+- [Pods stuck Pending](pods-pending.md) (ticket)
 - [Deployment rollout stuck](rollout-stuck.md) (page)
 - [Container restarting repeatedly](pod-restarts.md) (ticket)
 - [Node not Ready](node-not-ready.md) (page)
