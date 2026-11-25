@@ -26,6 +26,11 @@ components:
   # PostgreSQL runs as our own StatefulSet (gitops/shop/manifests/postgres.yaml), not the chart's Deployment.
   astronomy-db:
     enabled: false
+  ad:
+    # Drill S2 prevention: without a readiness probe a pod counts as Ready the moment its process starts, so a rolling
+    # update removed the healthy old pod 11 s after a new one that was OOMKilled 2 s later: a full outage of ad.
+    # With this probe the new pod must answer gRPC health first; until it does, the old pod keeps serving.
+    readinessProbe: {grpc: {port: 8080}, initialDelaySeconds: 10, periodSeconds: 5, failureThreshold: 3}
   accounting:
     initContainers:
       - # The chart's init containers use busybox:latest from Docker Hub (unpinned, no limits). Every one is

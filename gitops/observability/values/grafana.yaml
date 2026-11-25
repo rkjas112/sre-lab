@@ -767,6 +767,8 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 900, to: 0 }
                 model:
+                  instant: true
+                  range: false
                   expr: >-
                     sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[10m]))
               - refId: B
