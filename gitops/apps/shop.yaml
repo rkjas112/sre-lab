@@ -20,8 +20,13 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: otel-demo
+  # Drill S6: the chart always renders replicas: 1, so self-heal kept scaling frontend back to 1 right after the
+  # HPA scaled it up (two controllers fighting over one field). The HPA owns replicas for autoscaled Deployments:
+  # Argo CD ignores the field in its diff, and RespectIgnoreDifferences keeps it out of every sync too.
+  ignoreDifferences:
+    - { group: apps, kind: Deployment, name: frontend, jsonPointers: [/spec/replicas] }
   syncPolicy:
     automated: { prune: true, selfHeal: true }
-    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    syncOptions: [CreateNamespace=true, ServerSideApply=true, RespectIgnoreDifferences=true]
     # refresh: a retry uses the newest Git revision, so a revert can replace a failing sync (drill S3).
     retry: { limit: 10, refresh: true, backoff: { duration: 20s, factor: 2, maxDuration: 5m } }
