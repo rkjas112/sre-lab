@@ -17,6 +17,7 @@ Legend: ✅ fixed and live · 🟡 flagged (can't fix in this account, or only s
  Secrets:    Secrets Manager → External Secrets → K8s Secret (KMS envelope-encrypted in etcd); nothing in Git
  Workloads:  Pod Security Standards per namespace  +  admission policy (pinned images, registries, limits)
  Supply:     actions pinned by SHA → Trivy gate → SBOM + provenance → cosign sign → verify → deploy by digest
+ Signals:    metrics (Mimir) · logs (Loki) · traces (Tempo) · profiles (Pyroscope), one label contract on all four
  Audit:      CloudTrail (all regions, log validation) · EKS audit logs · VPC flow logs · ALB + WAF logs
 ```
 
@@ -66,9 +67,20 @@ Legend: ✅ fixed and live · 🟡 flagged (can't fix in this account, or only s
 | Terraform | No plan on PRs | Read-only PR plan for `infra/base` |
 | Grafana login | Chart regenerated the admin password on every render | From Secrets Manager via External Secrets |
 
+### Added 2026-11-25
+
+| Area | Before | Now |
+|---|---|---|
+| Label contract | Signals didn't say which cluster/env/region/AZ they came from | `k8s_cluster_name`, `deployment_environment_name`, `cloud_region`, `cloud_account_id`, `cloud_availability_zone` on metrics, logs and profiles (OTel semantic-convention names, so one dashboard variable works for every source) |
+| Profiling | None (the 4th signal missing) | Grafana Pyroscope on S3 (own bucket + Pod Identity role, tenant header, read-only root fs); eBPF profiler as a **separate** privileged DaemonSet so the log agent keeps its minimal rights; Grafana links trace → profile |
+| Pending pods | No alert (a Pending pod has no container, so "container waiting" can't see it) | `pods-pending` ticket after 10 minutes, with a runbook (scheduler events, Karpenter logs in Loki, PVC AZ) |
+| Latency view | p95 alert only; p99 only in Explore | "Service overview" dashboard from Git: rate, error ratio, p50/p95/p99, and the service's CPU flame graph, with env/region/cluster variables |
+
 Found while fixing (good stories): the Postgres RWO deadlock on a rolling update; Alloy crashing on the read-only
 root filesystem; the AppProject correctly blocking an unexpected CRD; a database cutover causing a short
-checkout outage that the new burn-rate page caught (planned DB changes need a window or blue/green).
+checkout outage that the new burn-rate page caught (planned DB changes need a window or blue/green);
+Pyroscope crashing on the read-only root filesystem (needs a writable /tmp emptyDir); the profiler seeing 30
+targets but sending 0 profiles because Kubernetes' container IDs carry a `containerd://` prefix.
 
 ---
 
@@ -78,7 +90,7 @@ checkout outage that the new burn-rate page caught (planned DB changes need a wi
 
 | Lab | Production | Say |
 |---|---|---|
-| Loki SingleBinary, Mimir monolithic, Tempo single, replication factor 1 | Distributed / simple-scalable mode, RF=3 across 3 AZs, memcached caches | "Same components and config; prod runs them distributed with RF 3." |
+| Loki SingleBinary, Mimir monolithic, Tempo single, Pyroscope single binary, replication factor 1 | Distributed / simple-scalable mode, RF=3 across 3 AZs, memcached caches | "Same components and config; prod runs them distributed with RF 3." |
 | 1 NAT gateway | NAT per AZ (or central egress VPC) | "One NAT is an AZ single point of failure; prod has one per AZ." |
 | Cluster destroyed nightly | Long-lived, upgraded in place | — |
 | 7-day telemetry, 30-day logs, 90-day CloudTrail | Retention by data class (e.g. 30d hot, 1y archive, object lock) | — |
@@ -105,6 +117,9 @@ checkout outage that the new burn-rate page caught (planned DB changes need a wi
 | No dead-man's switch outside the cluster | An external heartbeat service | Always-firing Watchdog alert to Healthchecks/Opsgenie heartbeat |
 | PR plan only for `infra/base` | A runner inside the VPC | Atlantis / self-hosted runners planning every root |
 | No admission-time signature check | An extra controller | Kyverno or Sigstore policy-controller verifying cosign signatures (lab verifies in CI) |
+| Profiles linked to traces by service + time, not by exact span | Pyroscope SDK in each service | SDK span profiles (`pyroscope.profile.id` on spans) for Go/Java services, eBPF for the rest |
+| One account, one region, one cluster | Budget | Hub-and-spoke: observability account, per-region write path, one Grafana (see the LGTM guide, section 5c) |
+| Tenant taken from the client's header | A gateway | Auth gateway maps each agent's credential to its tenant and overwrites the header |
 | No egress FQDN filtering (NetworkPolicy allows 443 out) | Network Firewall / proxy | Egress through a firewall or proxy with an allow-list; VPC endpoints |
 | Postgres and Kafka in-cluster | Budget | RDS Multi-AZ (PITR), MSK |
 
@@ -119,5 +134,6 @@ checkout outage that the new burn-rate page caught (planned DB changes need a wi
 | SSE-S3 instead of customer-managed KMS keys | Cost, disposable data | SSE-KMS where data classification requires key control |
 | Kubelet serving certificates not verified when scraping | EKS default self-signed certs | Kubelet serving certs from the cluster CA |
 | Collector's ClusterRole includes cluster-wide lease writes | Upstream chart | A namespaced Role for leader election |
+| eBPF profiler runs privileged with host PID | Needed to load eBPF programs | Same, plus runtime detection (Falco / GuardDuty runtime monitoring) watching privileged pods |
 | `api` control-plane log type off | CloudWatch cost | All five log types |
 | Demo chart deploys `opentelemetry-collector` and Grafana/Loki charts marked deprecated upstream | Upstream | Track the replacement charts |
