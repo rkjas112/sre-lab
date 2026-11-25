@@ -81,8 +81,7 @@ spec:
   egress:
     - to: [{ podSelector: {} }]
     - to:
-        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
-          podSelector: { matchLabels: { k8s-app: kube-dns } }
+        - podSelector: { matchLabels: { k8s-app: kube-dns } }   # only CoreDNS may answer DNS
       ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
 ---
 apiVersion: networking.k8s.io/v1
