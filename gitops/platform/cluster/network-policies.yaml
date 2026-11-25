@@ -289,7 +289,20 @@ spec:
     - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]
       ports: [{ protocol: TCP, port: 443 }]
 ---
-# Argo CD: Kubernetes API, Helm repositories (443) and GitHub over SSH.
+# Argo CD: metrics in from the node agents; out to the Kubernetes API, Helm repositories (443) and GitHub over SSH.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: argocd-metrics-from-agents
+  namespace: argocd
+spec:
+  # The node agent scrapes the application controller's metrics (app sync/health) for the release alerts.
+  podSelector: { matchLabels: { app.kubernetes.io/name: argocd-application-controller } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry-agents } } }]
+      ports: [{ protocol: TCP, port: 8082 }]
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

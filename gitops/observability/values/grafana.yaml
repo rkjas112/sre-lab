@@ -635,14 +635,16 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          # Kubernetes' own signal: the Progressing condition turns False (reason ProgressDeadlineExceeded) when a
+          # rollout stalls for any reason: crash, failing readiness probe, Pending pods, bad image.
           - uid: rollout-stuck
             title: Deployment rollout stuck
             condition: C
-            for: 10m
+            for: 1m
             noDataState: OK
             labels: { severity: page, team: sre }
             annotations:
-              summary: "A Deployment has had more pods than desired for 10 minutes: the new version never became ready"
+              summary: "A Deployment made no progress for its progressDeadlineSeconds (default 10 min): new pods never became Ready"
               runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/rollout-stuck.md
             data:
               - refId: A
@@ -650,7 +652,53 @@ alerting:
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
                   expr: >-
-                    max by (namespace, deployment) (kube_deployment_status_replicas - kube_deployment_spec_replicas)
+                    max by (namespace, deployment) (kube_deployment_status_condition{condition="Progressing", status="false"})
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          # Releases that fail before any pod exists (bad manifest, admission policy denial, missing CRD) never
+          # trigger a pod alert. Argo CD's own view of each app catches them.
+          - uid: argocd-app-degraded
+            title: Argo CD app Degraded
+            condition: C
+            for: 10m
+            noDataState: OK
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "An Argo CD application has been Degraded or Missing for 10 minutes (see name label)"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/argocd-app-degraded.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    max by (name) (argocd_app_info{health_status=~"Degraded|Missing"})
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: argocd-sync-failing
+            title: Argo CD app not syncing
+            condition: C
+            for: 15m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "An Argo CD application has been OutOfSync for 15 minutes despite auto-sync: Git and the cluster disagree"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/argocd-sync-failing.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  expr: >-
+                    max by (name) (argocd_app_info{sync_status="OutOfSync"})
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
