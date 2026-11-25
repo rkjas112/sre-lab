@@ -26,9 +26,6 @@ components:
   # PostgreSQL runs as our own StatefulSet (gitops/shop/manifests/postgres.yaml), not the chart's Deployment.
   astronomy-db:
     enabled: false
-  ad:
-    resources:
-      limits: {memory: 64Mi}   # DRILL S2: a bad release cuts the JVM's memory far below what it needs
   accounting:
     initContainers:
       - # The chart's init containers use busybox:latest from Docker Hub (unpinned, no limits). Every one is
