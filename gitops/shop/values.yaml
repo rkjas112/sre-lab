@@ -27,7 +27,7 @@ components:
   astronomy-db:
     enabled: false
   ad:
-    podAnnotations: {sre-lab/config-rev: "1"}
+    podAnnotations: {sre-lab/config-rev: "2"}
   accounting:
     initContainers:
       - # The chart's init containers use busybox:latest from Docker Hub (unpinned, no limits). Every one is
