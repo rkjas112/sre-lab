@@ -26,6 +26,10 @@ components:
   # PostgreSQL runs as our own StatefulSet (gitops/shop/manifests/postgres.yaml), not the chart's Deployment.
   astronomy-db:
     enabled: false
+  recommendation:
+    resources:
+      requests: {cpu: "12", memory: 500Mi}   # DRILL S1: a bad release asks for more CPU than any node has
+      limits: {memory: 500Mi}
   accounting:
     initContainers:
       - # The chart's init containers use busybox:latest from Docker Hub (unpinned, no limits). Every one is
