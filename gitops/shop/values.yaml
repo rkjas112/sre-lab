@@ -80,6 +80,7 @@ components:
       tag: 5e010fd5cececcefc64ba02dafe7418ff63d4220@sha256:c09957540dc94bcf7fd4ca84a8595ad840c379f2ab096890b83a79ea96539e67
   # Full Pod Security "restricted": fixed non-root user, nothing else.
   frontend:
+    podAnnotations: {sre-lab/config-rev: "1"}
     securityContext: {<<: *hardened, runAsUser: 1001, runAsGroup: 1001, runAsNonRoot: true}
   frontend-proxy:
     podAnnotations: {sre-lab/config-rev: "3"}
