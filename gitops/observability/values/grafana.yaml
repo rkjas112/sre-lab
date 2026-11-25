@@ -653,13 +653,13 @@ alerting:
           # A Pending pod has no container yet, so "container stuck waiting" can't see it. Production equivalent of
           # kube-prometheus' KubePodNotReady. Ticket, not page: a real outage from it also fires rollout/SLO pages.
           - uid: pods-pending
-            title: Pods stuck Pending (not scheduled)
+            title: Pods stuck Pending
             condition: C
             for: 10m
             noDataState: OK
             labels: { severity: ticket, team: sre }
             annotations:
-              summary: "Pods have been Pending for 10 minutes: no node fits them, or Karpenter can't add one"
+              summary: "Pods Pending for 10 minutes. Not scheduled (no node fits, Karpenter can't add one) OR scheduled but never started (no pod IP, volume not attaching): kubectl describe pod"
               runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/pods-pending.md
             data:
               - refId: A
@@ -894,6 +894,32 @@ alerting:
                   expr: >-
                     kube_horizontalpodautoscaler_status_current_replicas
                     >= on (namespace, horizontalpodautoscaler) kube_horizontalpodautoscaler_spec_max_replicas
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: pod-stuck-creating
+            title: Pods scheduled but never start (ContainerCreating)
+            condition: C
+            for: 5m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "A pod has a node but its sandbox can't be built for 5 minutes: usually no pod IP (CNI) or a volume that won't attach"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/pod-stuck-creating.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  # Drill S7: nodes in a /28 subnet got their own IP but never a /28 prefix for pods (AWS
+                  # InsufficientCidrBlocks). Pods sat in ContainerCreating; container-waiting ignores that reason
+                  # and pods-pending said "no node fits", which was wrong. This names the real state.
+                  instant: true
+                  range: false
+                  expr: max by (namespace, pod) (kube_pod_container_status_waiting_reason{reason="ContainerCreating"})
               - refId: B
                 datasourceUid: __expr__
                 model: { type: reduce, expression: A, reducer: last }
