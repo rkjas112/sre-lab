@@ -19,3 +19,15 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/component: ad
+---
+# Drill S11: during the EKS upgrade Karpenter drift evicted the only frontend pod (HPA min was 1): Envoy had no
+# upstream and the edge returned 503 for ~30 s. With 2 replicas, this lets one move at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: frontend
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: frontend
