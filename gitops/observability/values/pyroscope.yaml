@@ -22,6 +22,11 @@ pyroscope:
     allowPrivilegeEscalation: false
     readOnlyRootFilesystem: true
     capabilities: { drop: [ALL] }
+  # Read-only root filesystem: the compactor's scratch space gets its own writable emptyDir.
+  extraVolumes:
+    - { name: tmp, emptyDir: { sizeLimit: 1Gi } }
+  extraVolumeMounts:
+    - { name: tmp, mountPath: /tmp }
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 1Gi }
