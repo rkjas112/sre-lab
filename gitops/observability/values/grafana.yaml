@@ -102,6 +102,13 @@ datasources:
         secureJsonData: { httpHeaderValue1: sre-lab }   # tenant ID (not a secret, but Grafana keeps header values here)
         jsonData:
           httpHeaderName1: X-Scope-OrgID
+      # Layer 4: AWS's own metrics (ALB, CloudFront, NAT, EBS). Credentials come from EKS Pod Identity on the
+      # grafana service account (infra/grafana_cloudwatch.tf, read-only); no keys. CloudFront and WAF metrics
+      # live in us-east-1, so those queries set region us-east-1.
+      - name: CloudWatch
+        uid: cloudwatch
+        type: cloudwatch
+        jsonData: { authType: default, defaultRegion: ap-southeast-2 }
 dashboardProviders:
   dashboardproviders.yaml:
     apiVersion: 1
