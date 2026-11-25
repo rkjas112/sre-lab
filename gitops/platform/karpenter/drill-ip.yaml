@@ -8,9 +8,12 @@ spec:
   role: sre-lab-karpenter-node
   amiSelectorTerms:
     - alias: al2023@v20261119
+  # Drill S7 fix: the /28 had free IPs but no free /28 *block*, and with VPC CNI prefix delegation every pod IP comes
+  # from a /28 prefix on the node's ENI (AWS: InsufficientCidrBlocks). Nodes go in the normal private subnets, which
+  # Terraform sizes for prefixes. Karpenter sees the NodeClass change as drift and replaces the node by itself.
   subnetSelectorTerms:
     - tags:
-        Name: sre-lab-drill-tiny
+        karpenter.sh/discovery: sre-lab
   securityGroupSelectorTerms:
     - tags:
         karpenter.sh/discovery: sre-lab
