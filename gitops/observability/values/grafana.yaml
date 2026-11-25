@@ -753,6 +753,34 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: service-no-endpoints
+            title: Service has no ready endpoints
+            condition: C
+            for: 2m
+            noDataState: OK
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "A Service has no Ready pods behind it, so every new connection to it fails (see endpointslice label)"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/service-no-endpoints.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  # Drill S3: a selector that matches no pod leaves the pods Ready and healthy but the Service empty.
+                  # Pod-level alerts can't see it. kube-state-metrics exports one info series per EndpointSlice and
+                  # one series per endpoint; a slice with no Ready endpoint is a Service nobody can reach.
+                  instant: true
+                  range: false
+                  expr: >-
+                    count by (namespace, endpointslice) (kube_endpointslice_info)
+                    unless on (namespace, endpointslice) kube_endpointslice_endpoints{ready="true"}
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
           - uid: pod-restarts
             title: Container restarting repeatedly
             condition: C
