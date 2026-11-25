@@ -1034,7 +1034,7 @@ alerting:
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
           # Drill S10: Loki's IAM policy was detached by hand. Every S3 call got 403 for 17 min and no alert
-          # fired: ingestion kept working (logs waited in memory), and old logs silently came back empty.
+          # fired: ingestion kept working (logs waited in memory + WAL), and old logs silently came back empty.
           - uid: object-store-errors
             title: Telemetry backend can't use its S3 bucket
             condition: C
@@ -1042,7 +1042,7 @@ alerting:
             noDataState: OK
             labels: { severity: page, team: sre }
             annotations:
-              summary: "{{`{{ $labels.job }}`}} gets errors from S3 (403 = IAM/bucket policy). Unflushed data lives only in memory: a restart now loses it"
+              summary: "{{`{{ $labels.job }}`}} gets errors from S3 (403 = IAM/bucket policy). Unsaved data waits in memory and the WAL disk; it is lost if this lasts long enough to fill them"
               runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/object-store-errors.md
             data:
               - refId: A

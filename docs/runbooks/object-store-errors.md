@@ -2,8 +2,9 @@
 
 Alert: `object-store-errors` (page, 10 min). Covers Loki, Tempo, Mimir, Pyroscope.
 
-**Why it pages:** ingestion keeps working, so nothing else looks wrong, but new data waits in the backend's memory
-(and WAL). A restart or OOM now loses it. Old data also silently disappears from queries: in drill S10 a Loki query
+**Why it pages:** ingestion keeps working, so nothing else looks wrong, but new data can't be saved. It waits in
+memory and in the WAL (Loki: `/var/loki/wal` on its 10 GiB disk). A restart replays the WAL, but the longer this lasts
+the more memory it takes; a full WAL disk or an OOM loop means lost data. Old data also silently disappears from queries: in drill S10 a Loki query
 for logs from 3 h earlier returned *success with zero lines*, not an error.
 
 ## 1. What error?
