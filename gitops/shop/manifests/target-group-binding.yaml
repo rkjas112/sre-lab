@@ -1,0 +1,12 @@
+# Registers the Envoy frontend-proxy pod IPs into the ALB target group that Terraform owns (infra/edge.tf).
+# Referenced by name, so no account ID is in Git.
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: frontend-proxy
+spec:
+  serviceRef:
+    name: frontend-proxy
+    port: 8080
+  targetGroupName: sre-lab-frontend
+  targetType: ip
