@@ -1042,7 +1042,7 @@ alerting:
             noDataState: OK
             labels: { severity: page, team: sre }
             annotations:
-              summary: "{{ $labels.job }} gets errors from S3 (403 = IAM/bucket policy). Unflushed data lives only in memory: a restart now loses it"
+              summary: "{{`{{ $labels.job }}`}} gets errors from S3 (403 = IAM/bucket policy). Unflushed data lives only in memory: a restart now loses it"
               runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/object-store-errors.md
             data:
               - refId: A
