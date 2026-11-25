@@ -87,6 +87,10 @@ components:
       - {name: LOCUST_SPAWN_RATE, value: "10"}
       - {name: LOCUST_BROWSER_TRAFFIC_ENABLED, value: "false"}
   frontend:
+    # Drill S6: the HPA scales on CPU *utilization* = usage / request. With no CPU request it shows <unknown> and
+    # never scales (ScalingActive=False, "missing request for cpu"). 100m = a bit above idle (~15m), so a busy pod
+    # reads >100% and the HPA adds pods. The memory limit is repeated because this block replaces the chart's.
+    resources: {requests: {cpu: 100m, memory: 250Mi}, limits: {memory: 250Mi}}
     podAnnotations: {sre-lab/config-rev: "2"}
     securityContext: {<<: *hardened, runAsUser: 1001, runAsGroup: 1001, runAsNonRoot: true}
   frontend-proxy:
