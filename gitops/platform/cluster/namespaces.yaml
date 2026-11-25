@@ -31,6 +31,10 @@ metadata:
   name: otel-demo
   annotations: { argocd.argoproj.io/sync-options: Delete=false }
   labels:
+    # Drill S5: the AWS Load Balancer Controller adds a readiness gate to new pods here, so a pod behind the ALB
+    # only counts as Ready once the ALB health check passes. Rolling updates then wait for the ALB, not just the pod.
+    # The webhook is failurePolicy=Ignore: if the controller is down, pods start without the gate (never blocked).
+    elbv2.k8s.aws/pod-readiness-gate-inject: enabled
     pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted

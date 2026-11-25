@@ -77,6 +77,11 @@ components:
     podAnnotations: {sre-lab/config-rev: "2"}
     securityContext: {<<: *hardened, runAsUser: 1001, runAsGroup: 1001, runAsNonRoot: true}
   frontend-proxy:
+    # Drill S5: every rollout of the front door caused a burst of ALB 502s (new pod counted Ready before Envoy
+    # listened; the only old pod was already draining). Two replicas, a real readiness probe on Envoy's admin
+    # /ready, plus the ALB readiness gate (namespace label) make rollouts wait for a pod that can serve.
+    replicas: 2
+    readinessProbe: {httpGet: {path: /ready, port: 10000}, periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 3}
     podAnnotations: {sre-lab/config-rev: "4"}
     command: ["/bin/sh", "-c", "sleep 25; envsubst < envoy.tmpl.yaml > envoy.yaml && envoy -c envoy.yaml"]
     securityContext: {<<: *hardened, runAsUser: 101, runAsGroup: 101, runAsNonRoot: true}
