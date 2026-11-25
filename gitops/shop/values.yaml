@@ -83,7 +83,7 @@ components:
   load-generator:
     # Simulated traffic peak: 200 HTTP users (browser users off to keep the generator itself light).
     envOverrides:
-      - {name: LOCUST_USERS, value: "200"}
+      - {name: LOCUST_USERS, value: "400"}
       - {name: LOCUST_SPAWN_RATE, value: "10"}
       - {name: LOCUST_BROWSER_TRAFFIC_ENABLED, value: "false"}
   frontend:
