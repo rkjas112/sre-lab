@@ -8,6 +8,7 @@ One per alert rule; each rule's `runbook_url` points here. Format: what it means
 - [Checkout p95 latency above 1s](checkout-latency-p95.md) (ticket)
 - [Container stuck waiting](container-waiting.md) (page)
 - [Service has no ready endpoints](service-no-endpoints.md) (page)
+- [Public site errors (CloudFront / ALB 5xx)](edge-5xx.md) (page, two rules)
 - [Pods stuck Pending](pods-pending.md) (ticket)
 - [Deployment rollout stuck](rollout-stuck.md) (page)
 - [Argo CD app Degraded](argocd-app-degraded.md) (page)

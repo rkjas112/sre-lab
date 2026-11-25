@@ -760,6 +760,68 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          - uid: edge-cloudfront-5xx
+            title: Public site errors (CloudFront 5xx above 5%)
+            condition: C
+            for: 1m
+            noDataState: OK
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "What real users see: more than 5% of CloudFront responses are 5xx"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/edge-5xx.md
+            data:
+              - refId: A
+                datasourceUid: cloudwatch
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  # Drill S4: the ALB lost its targets and answered 503 while every in-cluster signal stayed green (the load generator calls the shop from inside the cluster). Only the edge saw it. CloudFront metrics live in us-east-1; max over 5 minutes because CloudWatch data arrives 1-2 minutes late.
+                  queryMode: Metrics
+                  metricQueryType: 0
+                  metricEditorMode: 0
+                  namespace: AWS/CloudFront
+                  metricName: 5xxErrorRate
+                  dimensions: { DistributionId: ["E23UJJULREAFJZ"], Region: ["Global"] }
+                  matchExact: true
+                  statistic: Average
+                  period: "60"
+                  region: us-east-1
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: max }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [5] } }] }
+          - uid: edge-alb-5xx
+            title: Load balancer answering 5xx itself (no healthy targets)
+            condition: C
+            for: 1m
+            noDataState: OK
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "The ALB generated 5xx responses (typically 503: no registered or healthy targets)"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/edge-5xx.md
+            data:
+              - refId: A
+                datasourceUid: cloudwatch
+                relativeTimeRange: { from: 300, to: 0 }
+                model:
+                  # ELB_5XX counts errors made by the ALB itself, not by the app (those are HTTPCode_Target_5XX_Count). HealthyHostCount is no use here: with zero targets CloudWatch sends no data at all, not 0.
+                  queryMode: Metrics
+                  metricQueryType: 0
+                  metricEditorMode: 0
+                  namespace: AWS/ApplicationELB
+                  metricName: HTTPCode_ELB_5XX_Count
+                  dimensions: { LoadBalancer: ["app/sre-lab/6a0a08f981730bdd"] }
+                  matchExact: true
+                  statistic: Sum
+                  period: "60"
+                  region: ap-southeast-2
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: max }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [10] } }] }
           - uid: service-no-endpoints
             title: Service has no ready endpoints
             condition: C
