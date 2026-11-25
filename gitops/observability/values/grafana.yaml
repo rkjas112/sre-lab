@@ -1033,6 +1033,35 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          # Drill S10: Loki's IAM policy was detached by hand. Every S3 call got 403 for 17 min and no alert
+          # fired: ingestion kept working (logs waited in memory), and old logs silently came back empty.
+          - uid: object-store-errors
+            title: Telemetry backend can't use its S3 bucket
+            condition: C
+            for: 10m
+            noDataState: OK
+            labels: { severity: page, team: sre }
+            annotations:
+              summary: "{{ $labels.job }} gets errors from S3 (403 = IAM/bucket policy). Unflushed data lives only in memory: a restart now loses it"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/object-store-errors.md
+            data:
+              - refId: A
+                datasourceUid: mimir
+                relativeTimeRange: { from: 600, to: 0 }
+                model:
+                  instant: true
+                  range: false
+                  expr: >-
+                    sum by (job) (rate(loki_s3_request_duration_seconds_count{status_code!~"2.."}[5m]))
+                    or sum by (job) (rate(tempodb_backend_request_duration_seconds_count{status_code=~"403|5.."}[5m]))
+                    or sum by (job) (rate(thanos_objstore_bucket_operation_failures_total[5m]))
+                    or sum by (job) (rate(objstore_bucket_operation_failures_total[5m]))
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: last }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
           - uid: pod-restarts
             title: Container restarting repeatedly
             condition: C
