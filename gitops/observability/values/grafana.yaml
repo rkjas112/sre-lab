@@ -486,12 +486,20 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[1h])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[1h]))
               - refId: B
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[5m])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[5m]))
               - refId: RA
@@ -516,12 +524,20 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[6h])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[6h]))
               - refId: B
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[30m])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[30m]))
               - refId: RA
@@ -546,12 +562,20 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[3d])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[3d]))
               - refId: B
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     100 * sum by (service_name) (rate(traces_span_metrics_calls_total{status_code="STATUS_CODE_ERROR", span_kind="SPAN_KIND_SERVER"}[6h])) / sum by (service_name) (rate(traces_span_metrics_calls_total{span_kind="SPAN_KIND_SERVER"}[6h]))
               - refId: RA
@@ -576,6 +600,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     histogram_quantile(0.95, sum by (le) (rate(traces_span_metrics_duration_milliseconds_bucket{service_name="checkout", span_kind="SPAN_KIND_SERVER"}[5m])))
               - refId: B
@@ -603,6 +631,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     max by (namespace, pod, container) (max_over_time(kube_pod_container_status_waiting_reason{reason=~"CrashLoopBackOff|CreateContainerConfigError|CreateContainerError|ImagePullBackOff|ErrImagePull|InvalidImageName"}[5m]))
               - refId: B
@@ -627,6 +659,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     sum by (namespace) (kube_pod_status_phase{phase="Pending"})
               - refId: B
@@ -651,6 +687,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     max by (namespace, deployment) (kube_deployment_status_condition{condition="Progressing", status="false"})
               - refId: B
@@ -675,6 +715,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     max by (name) (argocd_app_info{health_status=~"Degraded|Missing"})
               - refId: B
@@ -697,6 +741,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     max by (name) (argocd_app_info{sync_status="OutOfSync"})
               - refId: B
@@ -741,6 +789,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     min by (node) (kube_node_status_condition{condition="Ready", status="true"})
               - refId: B
@@ -769,6 +821,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     max by (job, pod) (1 - up{job=~"loki|tempo|mimir|grafana|alloy|kube-state-metrics"})
               - refId: B
@@ -792,6 +848,10 @@ alerting:
                 datasourceUid: mimir
                 relativeTimeRange: { from: 600, to: 0 }
                 model:
+                  # Instant query: the value NOW, as Prometheus evaluates rules. A range query + "last" would keep a
+                  # series that just disappeared (e.g. an old label value) alive for the whole window.
+                  instant: true
+                  range: false
                   expr: >-
                     sum(rate(traces_span_metrics_calls_total[5m]))
               - refId: B
