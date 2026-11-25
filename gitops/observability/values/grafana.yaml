@@ -1062,6 +1062,38 @@ alerting:
               - refId: C
                 datasourceUid: __expr__
                 model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+          # Drill S11: the EKS upgrade's node surge hit the account's 16 vCPU On-Demand quota (VcpuLimitExceeded),
+          # the node group rolled back after an hour. Quota is invisible to Kubernetes; watch it from AWS/Usage.
+          - uid: ec2-vcpu-quota-high
+            title: EC2 vCPU usage near the account quota
+            condition: C
+            for: 15m
+            noDataState: OK
+            labels: { severity: ticket, team: sre }
+            annotations:
+              summary: "On-Demand vCPUs in use are at 80%+ of the 16 vCPU quota: node upgrades, drift and scale-out need surge room. Raise the quota or free capacity before any upgrade"
+              runbook_url: https://github.com/rkjas112/sre-lab/blob/main/docs/runbooks/eks-upgrade.md
+            data:
+              - refId: A
+                datasourceUid: cloudwatch
+                relativeTimeRange: { from: 1800, to: 0 }
+                model:
+                  queryMode: Metrics
+                  metricQueryType: 0
+                  metricEditorMode: 0
+                  namespace: AWS/Usage
+                  metricName: ResourceCount
+                  dimensions: { Service: ["EC2"], Type: ["Resource"], Resource: ["vCPU"], Class: ["Standard/OnDemand"] }
+                  matchExact: true
+                  statistic: Maximum
+                  period: "300"
+                  region: ap-southeast-2
+              - refId: B
+                datasourceUid: __expr__
+                model: { type: reduce, expression: A, reducer: max }
+              - refId: C
+                datasourceUid: __expr__
+                model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [12.8] } }] }
           - uid: pod-restarts
             title: Container restarting repeatedly
             condition: C
