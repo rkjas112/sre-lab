@@ -1,0 +1,37 @@
+# Grafana Pyroscope: the 4th signal (continuous profiling), stored in S3 like Loki, Tempo and Mimir.
+# Single binary here; production runs the microservices mode (distributor, ingester/segment-writer,
+# query-frontend, compactor, metastore with 3 replicas) with zone-aware replication. Same config, more pods.
+pyroscope:
+  extraArgs:
+    log.level: info
+  serviceAccount:
+    create: true
+    name: pyroscope                     # Pod Identity association -> role allowed only on the pyroscope bucket
+  # The v2 storage layer keeps its block index (metastore, Raft) on local disk: it must survive a restart.
+  persistence:
+    enabled: true
+    storageClassName: gp3
+    size: 5Gi
+  podSecurityContext:
+    fsGroup: 10001
+    runAsUser: 10001
+    runAsGroup: 10001
+    runAsNonRoot: true
+    seccompProfile: { type: RuntimeDefault }
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  structuredConfig:
+    multitenancy_enabled: true          # X-Scope-OrgID required, like the other three backends
+    storage:
+      backend: s3
+      s3:
+        bucket_name: sre-lab-pyroscope-my3k6j
+        endpoint: s3.ap-southeast-2.amazonaws.com
+        region: ap-southeast-2
+alloy:
+  enabled: false                        # profiles come from our own eBPF agent (alloy-profiler), not the bundled one

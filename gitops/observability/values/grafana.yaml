@@ -87,6 +87,21 @@ datasources:
           tracesToMetrics:
             datasourceUid: mimir
             tags: [{ key: service.name, value: service }]
+          # Span -> that service's CPU profile for the span's time window. eBPF profiles have no span IDs, so the
+          # link is by service and time (custom query). Exact span profiles need the Pyroscope SDK in the app.
+          tracesToProfiles:
+            datasourceUid: pyroscope
+            profileTypeId: "process_cpu:cpu:nanoseconds:cpu:nanoseconds"
+            tags: [{ key: service.name, value: service_name }]
+            customQuery: true
+            query: '{${__tags}}'
+      - name: Pyroscope
+        uid: pyroscope
+        type: grafana-pyroscope-datasource
+        url: http://pyroscope.observability:4040
+        secureJsonData: { httpHeaderValue1: sre-lab }   # tenant ID (not a secret, but Grafana keeps header values here)
+        jsonData:
+          httpHeaderName1: X-Scope-OrgID
 dashboardProviders:
   dashboardproviders.yaml:
     apiVersion: 1

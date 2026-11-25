@@ -219,6 +219,7 @@ spec:
         - { protocol: TCP, port: 3200 }   # Tempo metrics
         - { protocol: TCP, port: 3000 }   # Grafana metrics
         - { protocol: TCP, port: 8080 }   # kube-state-metrics
+        - { protocol: TCP, port: 4040 }   # Pyroscope push (profiles) + metrics
 ---
 # Loki/Tempo/Mimir -> S3 (credentials from Pod Identity); Grafana -> grafana.com dashboards and SMTP; KSM -> Kubernetes API.
 apiVersion: networking.k8s.io/v1

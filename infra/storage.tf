@@ -1,7 +1,7 @@
 # Object storage for the LGTM backends, and least-privilege Pod Identity roles for every in-cluster AWS caller.
 
 locals {
-  lgtm = ["loki", "tempo", "mimir"]
+  lgtm = ["loki", "tempo", "mimir", "pyroscope"] # pyroscope = profiles, the 4th signal
 }
 
 resource "aws_s3_bucket" "lgtm" {
