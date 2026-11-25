@@ -46,8 +46,11 @@ alloy:
           regex         = "alloy"
           action        = "drop"
         }
+        // Match processes to pods by container ID. Kubernetes reports "containerd://<id>"; the profiler
+        // matches the bare <id> it reads from each process's cgroup.
         rule {
           source_labels = ["__meta_kubernetes_pod_container_id"]
+          regex         = "^[a-z-]+://(.+)$"
           target_label  = "__container_id__"
         }
         rule {
