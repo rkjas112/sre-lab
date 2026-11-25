@@ -34,6 +34,8 @@ components:
     # JVM agent's Prometheus endpoint: proof the process is up and serving, weaker than gRPC health. Production fix:
     # a gRPC probe, via an upstream chart change or a Kustomize patch on the rendered chart.
     readinessProbe: {httpGet: {path: /metrics, port: 9465}, initialDelaySeconds: 10, periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 3}
+    resources:
+      limits: {memory: 64Mi}   # DRILL S2 proof: same bad release, now with the readiness probe
   accounting:
     initContainers:
       - # The chart's init containers use busybox:latest from Docker Hub (unpinned, no limits). Every one is
