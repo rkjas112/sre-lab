@@ -8,3 +8,14 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/component: frontend-proxy
+---
+# Karpenter consolidation keeps evicting ad (drill S2 finding). Don't let it.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ad
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: ad
