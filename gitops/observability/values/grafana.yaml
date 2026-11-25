@@ -309,7 +309,7 @@ dashboards:
                     "type": "prometheus",
                     "uid": "mimir"
                   },
-                  "expr": "sum(rate(traces_span_metrics_calls_total{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\", status_code=\"STATUS_CODE_ERROR\"}[5m])) / sum(rate(traces_span_metrics_calls_total{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\"}[5m]))",
+                  "expr": "(sum(rate(traces_span_metrics_calls_total{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\", status_code=\"STATUS_CODE_ERROR\"}[5m])) or vector(0)) / sum(rate(traces_span_metrics_calls_total{service_name=\"$service\", span_kind=\"SPAN_KIND_SERVER\", k8s_cluster_name=~\"$cluster\", deployment_environment_name=~\"$env\", cloud_region=~\"$region\"}[5m]))",
                   "legendFormat": "errors"
                 }
               ]
