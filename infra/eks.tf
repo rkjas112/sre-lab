@@ -84,6 +84,14 @@ module "eks" {
       instance_types = ["c7i-flex.large"] # free plan: only Free Tier eligible types can launch
       capacity_type  = "ON_DEMAND"
 
+      # Upgrades remove an old node before adding a new one. The DEFAULT strategy surges first (up to 2 x AZs = +3
+      # nodes here) and hit the account's 16 vCPU On-Demand quota in drill S11: NodeCreationFailure, rollback.
+      # Production: keep DEFAULT and keep quota headroom (alert on usage); MINIMAL is for capacity-limited accounts.
+      update_config = {
+        max_unavailable = 1
+        update_strategy = "MINIMAL"
+      }
+
       min_size     = 2
       max_size     = 3
       desired_size = 2
